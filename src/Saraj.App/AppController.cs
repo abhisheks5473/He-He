@@ -2,14 +2,17 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using Saraj.App.Diagnostics;
 using Saraj.App.Panel;
 using Saraj.App.SettingsUi;
 using Saraj.App.Tray;
 using Saraj.Core;
+using Saraj.Core.Capture;
 using Saraj.Core.Hotkeys;
 using Saraj.Core.Logging;
 using Saraj.Core.Settings;
 using Saraj.Platform.Hotkeys;
+using Saraj.Platform.Session;
 
 namespace Saraj.App;
 
@@ -24,7 +27,9 @@ internal sealed class AppController : IDisposable
     private readonly PanelWindow panel;
     private readonly TrayIcon tray;
     private readonly GlobalHotkey hotkey;
+    private readonly SessionWatcher session = new();
     private SettingsWindow? settingsWindow;
+    private CapturePreviewWindow? previewWindow;
 
     public AppController(SettingsStore store, SettingsLoadResult loadResult)
     {
@@ -48,6 +53,31 @@ internal sealed class AppController : IDisposable
     }
 
     public HotkeyGesture? CurrentHotkey => hotkey.Current;
+
+    /// <summary>The current screen settings. Replaced as a whole on save, so capture threads never see a half-edited list.</summary>
+    public CaptureSettings CaptureSettings => settings.Capture;
+
+    public void UpdateCaptureSettings(CaptureSettings capture)
+    {
+        ArgumentNullException.ThrowIfNull(capture);
+        settings.Capture = capture.Normalize();
+        SaveSettings();
+        Log.Info($"Screen settings saved: {capture.FramesPerSecond} fps, {capture.LongEdge} px, {capture.BlockedApps.Count + capture.BlockedTitles.Count} hide rules.");
+    }
+
+    public void ShowCapturePreview()
+    {
+        if (previewWindow is { IsLoaded: true })
+        {
+            previewWindow.Activate();
+            return;
+        }
+
+        previewWindow = new CapturePreviewWindow(this, session) { Icon = panel.Icon };
+        previewWindow.Closed += (_, _) => previewWindow = null;
+        previewWindow.Show();
+        previewWindow.Activate();
+    }
 
     public void Start()
     {
@@ -94,6 +124,8 @@ internal sealed class AppController : IDisposable
         hotkey.Dispose();
         tray.Dispose();
         settingsWindow?.Close();
+        previewWindow?.Close();
+        session.Dispose();
         panel.CloseForShutdown();
     }
 

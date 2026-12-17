@@ -18,13 +18,26 @@ internal struct RECT
     public int Bottom;
 }
 
-[StructLayout(LayoutKind.Sequential)]
-internal struct MONITORINFO
+/// <summary>MONITORINFOEXW: monitor bounds, work area, flags and the device name ("\\.\DISPLAY1").</summary>
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+internal unsafe struct MONITORINFO
 {
     public int cbSize;
     public RECT rcMonitor;
     public RECT rcWork;
     public uint dwFlags;
+    public fixed char szDevice[32];
+
+    public readonly string DeviceName
+    {
+        get
+        {
+            fixed (char* p = szDevice)
+            {
+                return new string(p);
+            }
+        }
+    }
 }
 
 internal static partial class NativeMethods

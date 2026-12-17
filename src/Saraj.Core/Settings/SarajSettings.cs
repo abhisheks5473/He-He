@@ -1,3 +1,4 @@
+using Saraj.Core.Capture;
 using Saraj.Core.Hotkeys;
 using Saraj.Core.Layout;
 
@@ -29,4 +30,14 @@ public sealed class SarajSettings
 
     /// <summary>True after the first-run notice has been shown.</summary>
     public bool FirstRunNoticeShown { get; set; }
+
+    /// <summary>Screen capture: frame rate, frame size, display choice and the block list.</summary>
+    public CaptureSettings Capture { get; set; } = new();
+
+    /// <summary>Fills in missing sections and brings hand-edited values into range.</summary>
+    public SarajSettings Normalize()
+    {
+        Capture = (Capture ?? new CaptureSettings()).Normalize();
+        return this;
+    }
 }

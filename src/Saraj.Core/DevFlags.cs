@@ -13,4 +13,15 @@ public static class DevFlags
     /// </summary>
     public static bool ShowSarajInCapture =>
         Environment.GetEnvironmentVariable(ShowInCaptureVariable) == "1";
+
+    public const string SaveFramesVariable = "SARAJ_DEBUG_SAVE_FRAMES";
+
+    /// <summary>
+    /// SARAJ_DEBUG_SAVE_FRAMES=&lt;existing folder&gt; makes the capture preview save every frame it shows there,
+    /// for troubleshooting. Off unless set; Saraj warns on screen and in the log while it's on.
+    /// </summary>
+    public static string? SaveFramesFolder =>
+        Environment.GetEnvironmentVariable(SaveFramesVariable) is { Length: > 0 } folder && Directory.Exists(folder)
+            ? folder
+            : null;
 }

@@ -64,10 +64,15 @@ public partial class SarajApp : Application
         guard.Activated += (_, _) => Dispatcher.BeginInvoke(() => controller.ShowPanel());
         controller.Start();
 
-        // "Saraj.exe --settings" opens the Settings window at launch.
+        // "Saraj.exe --settings" opens the Settings window at launch; "--capture-preview" opens the capture preview.
         if (e.Args.Any(a => string.Equals(a, "--settings", StringComparison.OrdinalIgnoreCase)))
         {
             controller.ShowSettings();
+        }
+
+        if (e.Args.Any(a => string.Equals(a, "--capture-preview", StringComparison.OrdinalIgnoreCase)))
+        {
+            controller.ShowCapturePreview();
         }
     }
 

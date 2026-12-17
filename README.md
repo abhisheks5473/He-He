@@ -2,7 +2,7 @@
 
 Saraj is a Windows 11 desktop agent you talk or type to. It watches your screen live and works your apps for you while you watch: clicking, typing, scrolling and switching windows. You can stop it at any moment.
 
-**Status: milestone 1 of 10 (skeleton).** Saraj runs in the tray, opens its panel with a hotkey and remembers its settings. It can't see the screen, hear you or act yet. Those arrive in milestones 2 to 5. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
+**Status: milestone 2 of 10 (screen capture).** Saraj runs in the tray, opens its panel with a hotkey, remembers its settings, and can capture the screen the way it will for the AI model, with apps you choose painted over. It doesn't send anything, hear you or act yet. Those arrive in milestones 3 to 5. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
 
 ## Requirements
 
@@ -29,9 +29,18 @@ A self-contained build that doesn't need .NET installed comes in milestone 10.
 - **Ctrl+D**, while the panel has focus, switches between typing and voice. Voice input arrives in milestone 3.
 - If Win+Alt+Space is already taken on your PC, Saraj tells you and lists free shortcuts. Pick one in **Settings**. Shortcuts that Windows itself uses can't be picked.
 
+### What Saraj sees
+
+While it's working, Saraj streams one display, at most one frame a second: the display with the active window, unless you pin one. Frames are JPEGs, 1280 px on the long side by default, and stay in memory.
+
+- **Settings → Screen** sets the frame rate (1 a second, 1 every 2 or every 5 seconds), the frame size and the display, and whether to skip frames when nothing changed.
+- **Hidden from Saraj** lists apps (by program name, such as `KeePassXC.exe`) and window-title words. Their windows are painted over in dark indigo before a frame leaves your PC; windows on top of them stay visible, and a hidden window that is being dragged is covered along its whole path. Pick from the running apps or type names, then choose **Save screen settings**. Hiding adds a short wait to each frame (55–80 ms on our test PC), because Saraj waits for a picture newer than the window positions it checked.
+- **Preview what Saraj sees** opens a live view of exactly those frames, with sizes and timings. Capture runs only while the preview is open (and, from milestone 4, while a session is active). It pauses when you lock Windows.
+- **Save this frame…** in the preview is the only way a frame reaches your disk, and only where you choose.
+
 ## Your data
 
-Nothing leaves your PC in this milestone, and no API key is needed yet. When keys arrive (milestone 4), they are stored in Windows Credential Manager, never in files.
+Nothing leaves your PC in this milestone, and no API key is needed yet. When keys arrive (milestone 4), they are stored in Windows Credential Manager, never in files. Screen frames are never written to disk.
 
 | What | Where |
 |---|---|
@@ -45,14 +54,18 @@ Saraj's own windows are hidden from screenshots and screen recordings, so the mo
 | Environment variable | Effect |
 |---|---|
 | `SARAJ_DATA_DIR` | Keeps settings and logs in this folder instead (handy for tests) |
-| `SARAJ_SHOW_IN_CAPTURE=1` | Lets screenshots see Saraj's windows, for documentation and UI checks |
+| `SARAJ_SHOW_IN_CAPTURE=1` | Lets screenshots see Saraj's windows, for documentation and UI checks. The model would see them too. |
+| `SARAJ_DEBUG_SAVE_FRAMES=<folder>` | The capture preview saves every frame it shows into this existing folder, for troubleshooting. The preview's title and the log warn while it's on. |
+| `SARAJ_DESKTOP_TESTS=1` | Runs the capture tests that need a real, unlocked desktop (they open test windows briefly) |
 
-`Saraj.exe --settings` opens the Settings window at launch.
+`Saraj.exe --settings` opens the Settings window at launch, and `Saraj.exe --capture-preview` opens the capture preview.
 
 ## Tests
 
-- Unit tests: `dotnet test --solution Saraj.slnx`
+- Unit tests: `dotnet test --solution Saraj.slnx`. Capture tests that need a real desktop are skipped unless `SARAJ_DESKTOP_TESTS=1` is set.
 - Manual checks on a real desktop: [docs/MANUAL-TESTS.md](docs/MANUAL-TESTS.md)
+
+If the repository sits in a very deep folder, Windows may refuse to start a test program whose full path passes 260 characters ("The filename or extension is too long"). Clone to a shorter path such as `C:\src\saraj`.
 
 ## About this project
 

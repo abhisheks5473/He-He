@@ -3,11 +3,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:ClassModifier="internal"
         Title="Saraj settings"
-        Width="480"
+        Width="540"
         SizeToContent="Height"
-        ResizeMode="NoResize"
+        ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource Saraj.IndigoBrush}">
+    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="22,20,22,22">
 
         <TextBlock Text="Launch shortcut" Style="{StaticResource Saraj.Heading}" />
@@ -21,6 +22,57 @@
                 Style="{StaticResource Saraj.PrimaryButton}"
                 Content="Use this shortcut"
                 Click="OnApplyHotkey" />
+
+        <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
+
+        <TextBlock Text="Screen" Style="{StaticResource Saraj.Heading}" />
+        <TextBlock Margin="0,4,0,8" Style="{StaticResource Saraj.Body}"
+                   Text="While Saraj is working, it sends at most one frame a second from one display: the one you're working on. Frames stay in memory and go only to the AI provider you choose." />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Text="Frames per second" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <ComboBox x:Name="FpsPicker" Grid.Row="0" Grid.Column="1" Margin="0,2"
+                      AutomationProperties.Name="Frames per second" />
+            <TextBlock Grid.Row="1" Text="Frame size" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <ComboBox x:Name="SizePicker" Grid.Row="1" Grid.Column="1" Margin="0,6,0,2"
+                      AutomationProperties.Name="Frame size" />
+            <TextBlock Grid.Row="2" Text="Display" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <ComboBox x:Name="DisplayPicker" Grid.Row="2" Grid.Column="1" Margin="0,6,0,2"
+                      AutomationProperties.Name="Display to stream" />
+        </Grid>
+        <CheckBox x:Name="SkipUnchangedBox" Style="{StaticResource Saraj.Check}" Margin="0,10,0,0"
+                  Content="Don't send a frame when nothing on screen changed" />
+
+        <TextBlock Text="Hidden from Saraj" Style="{StaticResource Saraj.Label}" FontWeight="SemiBold" Margin="0,16,0,0" />
+        <TextBlock Style="{StaticResource Saraj.Body}" Margin="0,2,0,6"
+                   Text="These are painted over before a frame leaves your PC. Use it for password managers, banking, or private chats." />
+        <TextBlock Text="Apps (one per line, such as KeePassXC.exe)" Style="{StaticResource Saraj.Body}" />
+        <TextBox x:Name="BlockedAppsBox" Style="{StaticResource Saraj.Field}" Margin="0,4,0,0" Height="72"
+                 AcceptsReturn="True" VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap"
+                 AutomationProperties.Name="Apps hidden from Saraj, one per line" />
+        <DockPanel Margin="0,6,0,0">
+            <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource Saraj.PrimaryButton}"
+                    Content="Add" Click="OnAddRunningApp" />
+            <ComboBox x:Name="RunningApps" AutomationProperties.Name="Add a running app to the hidden list" />
+        </DockPanel>
+        <TextBlock Text="Windows whose title contains (one per line)" Style="{StaticResource Saraj.Body}" Margin="0,10,0,0" />
+        <TextBox x:Name="BlockedTitlesBox" Style="{StaticResource Saraj.Field}" Margin="0,4,0,0" Height="56"
+                 AcceptsReturn="True" VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap"
+                 AutomationProperties.Name="Window titles hidden from Saraj, one per line" />
+
+        <WrapPanel Margin="0,12,0,0">
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="Save screen settings" Click="OnSaveScreen" />
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="Preview what Saraj sees" Margin="8,0,0,0" Click="OnPreview" />
+        </WrapPanel>
+        <TextBlock x:Name="ScreenNote" Margin="0,8,0,0" Style="{StaticResource Saraj.Body}" />
 
         <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
 
@@ -38,4 +90,5 @@
                    Text="More settings arrive in milestone 8: custom instructions, action and model speed, keep focus, memory, and a full shortcut editor." />
         <TextBlock x:Name="VersionText" Margin="0,10,0,0" Style="{StaticResource Saraj.Body}" />
     </StackPanel>
+    </ScrollViewer>
 </Window>

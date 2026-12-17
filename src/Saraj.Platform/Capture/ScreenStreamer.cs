@@ -1,0 +1,479 @@
+using System.Diagnostics;
+using Saraj.Core.Capture;
+using Saraj.Core.Layout;
+using Saraj.Core.Logging;
+using Saraj.Platform.Display;
+using Saraj.Platform.Windowing;
+using Windows.Graphics.DirectX.Direct3D11;
+
+namespace Saraj.Platform.Capture;
+
+/// <summary>How long each stage of preparing a frame took.</summary>
+public sealed record FrameTimings(TimeSpan Wait, TimeSpan Copy, TimeSpan Mask, TimeSpan Encode)
+{
+    public TimeSpan Total => Wait + Copy + Mask + Encode;
+}
+
+/// <summary>A frame ready to send: JPEG bytes in memory and how they map back to the screen.</summary>
+public sealed record SentFrame(
+    byte[] Jpeg,
+    FrameGeometry Geometry,
+    DisplayInfo Display,
+    FocusReason Reason,
+    int MaskedAreas,
+    DateTimeOffset CapturedAt,
+    FrameTimings Timings);
+
+public sealed record StreamerStats(int Sent, int SkippedUnchanged, int NoNewFrame, long BytesSent);
+
+[Flags]
+public enum PauseReasons
+{
+    None = 0,
+
+    /// <summary>The user or the app paused capture.</summary>
+    User = 1,
+
+    /// <summary>Windows is locked or the session is disconnected.</summary>
+    Locked = 2,
+}
+
+/// <summary>
+/// Streams one display at up to one frame a second: chooses the display, takes the newest frame, paints over
+/// blocked windows, skips frames that haven't changed, then scales and encodes the rest as JPEG.
+/// Frames live in memory only. Events are raised on a background thread.
+/// </summary>
+public sealed class ScreenStreamer : IAsyncDisposable
+{
+    /// <summary>How far a captured picture can trail window positions: about two refreshes at 60 Hz, plus room.</summary>
+    private static readonly TimeSpan FrameLag = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>No new frame at all by then means the screen is still, so the frame on hand is current.</summary>
+    private static readonly TimeSpan StillScreenWait = TimeSpan.FromMilliseconds(80);
+
+    /// <summary>The longest wait for a fresh frame while the screen keeps changing.</summary>
+    private static readonly TimeSpan FreshFrameLimit = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Extra screen pixels masked around a moving hidden window.</summary>
+    private const int SweepMargin = 8;
+
+    private readonly Func<CaptureSettings> settings;
+    private readonly SemaphoreSlim captureGate = new(1, 1);
+    private readonly ChangeDetector changes = new();
+    private IDirect3DDevice? device;
+    private MonitorCapture? capture;
+    private DisplayInfo? captureDisplay;
+    private CancellationTokenSource? loopCancel;
+    private Task? loop;
+    private PauseReasons paused;
+    private long lastSentAt;
+    private int sent;
+    private int skippedUnchanged;
+    private int noNewFrame;
+    private long bytesSent;
+
+    /// <param name="settings">Read before every frame, so changes apply at once.</param>
+    public ScreenStreamer(Func<CaptureSettings> settings)
+    {
+        this.settings = settings;
+    }
+
+    public event EventHandler<SentFrame>? FrameSent;
+
+    public event EventHandler<string>? StatusChanged;
+
+    public bool IsRunning => loop is { IsCompleted: false };
+
+    public PauseReasons Paused => paused;
+
+    public string Status { get; private set; } = "Stopped";
+
+    /// <summary>A display to stream instead of following the active window, for this streamer only.</summary>
+    public string? DisplayOverride { get; set; }
+
+    public StreamerStats Stats => new(sent, skippedUnchanged, noNewFrame, Interlocked.Read(ref bytesSent));
+
+    public void Start()
+    {
+        if (IsRunning)
+        {
+            return;
+        }
+
+        if (!MonitorCapture.IsSupported())
+        {
+            SetStatus("Screen capture isn't supported on this PC.");
+            return;
+        }
+
+        loopCancel = new CancellationTokenSource();
+        loop = Task.Run(() => RunAsync(loopCancel.Token));
+        Log.Info("Screen capture started.");
+    }
+
+    public async Task StopAsync()
+    {
+        if (loopCancel is null || loop is null)
+        {
+            return;
+        }
+
+        await loopCancel.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            await loop.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        loopCancel.Dispose();
+        loopCancel = null;
+        loop = null;
+        await ReleaseCaptureAsync().ConfigureAwait(false);
+        SetStatus("Stopped");
+        Log.Info("Screen capture stopped.");
+    }
+
+    /// <summary>Pauses or resumes for one reason; capture runs only when no reason is left.</summary>
+    public void SetPaused(PauseReasons reason, bool pause)
+    {
+        var before = paused;
+        paused = pause ? paused | reason : paused & ~reason;
+        if (before == paused)
+        {
+            return;
+        }
+
+        if (paused != PauseReasons.None)
+        {
+            SetStatus(paused.HasFlag(PauseReasons.Locked) ? "Paused: Windows is locked" : "Paused");
+            Log.Info($"Screen capture paused ({paused}).");
+            _ = ReleaseCaptureAsync();
+        }
+        else
+        {
+            changes.Reset();
+            SetStatus("Resuming");
+            Log.Info("Screen capture resumed.");
+        }
+    }
+
+    /// <summary>
+    /// Captures a display right now, whether or not it changed (for a screenshot the model asks for).
+    /// Null while paused. <paramref name="deviceName"/> null means the display Saraj would stream now.
+    /// </summary>
+    public async Task<SentFrame?> CaptureNowAsync(string? deviceName = null, CancellationToken cancellationToken = default)
+    {
+        if (paused != PauseReasons.None)
+        {
+            return null;
+        }
+
+        var s = settings();
+        var (display, reason) = deviceName is null
+            ? ChooseDisplay(s)
+            : (Displays.All().FirstOrDefault(d => string.Equals(d.DeviceName, deviceName, StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArgumentException($"No display named {deviceName}.", nameof(deviceName)), FocusReason.Pinned);
+
+        await captureGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            device ??= CaptureInterop.CreateDevice();
+            using var once = new MonitorCapture(display.Handle, device);
+            if (!await once.WaitForFrameAsync(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            return await ProcessAsync(once, display, reason, s, ChangePolicy.Always).ConfigureAwait(false);
+        }
+        finally
+        {
+            captureGate.Release();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopAsync().ConfigureAwait(false);
+        await ReleaseCaptureAsync().ConfigureAwait(false);
+        device?.Dispose();
+        device = null;
+        captureGate.Dispose();
+    }
+
+    private enum ChangePolicy
+    {
+        Always,
+        OnlyIfChanged,
+    }
+
+    private async Task RunAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            var started = Stopwatch.GetTimestamp();
+            var s = settings();
+            if (paused == PauseReasons.None)
+            {
+                try
+                {
+                    await TickAsync(s, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Log.Error("Screen capture failed; retrying.", ex);
+                    SetStatus($"Capture error: {ex.Message}");
+                    await ReleaseCaptureAsync().ConfigureAwait(false);
+                }
+            }
+
+            var wait = Interval(s) - Stopwatch.GetElapsedTime(started);
+            if (wait > TimeSpan.Zero)
+            {
+                await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task TickAsync(CaptureSettings s, CancellationToken cancellationToken)
+    {
+        var (display, reason) = ChooseDisplay(s);
+
+        await captureGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var justStarted = false;
+            if (capture is null || capture.IsClosed || captureDisplay?.DeviceName != display.DeviceName || captureDisplay.Handle != display.Handle)
+            {
+                capture?.Dispose();
+                device ??= CaptureInterop.CreateDevice();
+                capture = new MonitorCapture(display.Handle, device);
+                captureDisplay = display;
+                justStarted = true;
+                SetStatus($"Streaming {display.FriendlyName} ({Describe(reason)})");
+                Log.Info($"Streaming {display.FriendlyName} {display.Bounds} ({reason}).");
+            }
+
+            if (justStarted)
+            {
+                await capture.WaitForFrameAsync(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+            }
+
+            if (!capture.HasNewFrame)
+            {
+                Interlocked.Increment(ref noNewFrame);
+                return;
+            }
+
+            // Never send two frames closer together than the frame interval, even when a tick ran late.
+            if (lastSentAt != 0)
+            {
+                var remaining = Interval(s) - Stopwatch.GetElapsedTime(lastSentAt);
+                if (remaining > TimeSpan.Zero)
+                {
+                    await Task.Delay(remaining, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            var policy = s.SkipUnchangedFrames ? ChangePolicy.OnlyIfChanged : ChangePolicy.Always;
+            var frame = await ProcessAsync(capture, display, reason, s, policy).ConfigureAwait(false);
+            if (frame is not null)
+            {
+                lastSentAt = Stopwatch.GetTimestamp();
+                FrameSent?.Invoke(this, frame);
+            }
+        }
+        finally
+        {
+            captureGate.Release();
+        }
+    }
+
+    private async Task<SentFrame?> ProcessAsync(
+        MonitorCapture source, DisplayInfo display, FocusReason reason, CaptureSettings s, ChangePolicy policy)
+    {
+        var blockList = BlockList.From(s);
+
+        // A captured frame shows windows where they were a frame or two earlier, so the window list read now
+        // can be ahead of the picture. When something must be hidden, list the windows, then wait for a frame
+        // drawn after that, copy it, and list them again: the picture then shows every window somewhere
+        // between its two listed positions, and the masks cover both and the path between.
+        // Hidden windows' positions are also sampled each time a frame arrives during the wait, so a window
+        // that changes direction mid-capture is covered at the far end of its swing too.
+        var waitStarted = Stopwatch.GetTimestamp();
+        IReadOnlyList<TopLevelWindow>? before = null;
+        var paths = new Dictionary<IntPtr, PixelRect>();
+        if (!blockList.IsEmpty)
+        {
+            before = WindowList.Snapshot();
+            var hidden = before.Where(w => blockList.IsBlocked(w.ProcessPath, w.Title)).Select(w => w.Handle).ToList();
+            var listed = Stopwatch.GetTimestamp();
+            await source.WaitForFrameDrawnAfterAsync(
+                listed + (long)(FrameLag.TotalSeconds * Stopwatch.Frequency),
+                StillScreenWait,
+                FreshFrameLimit,
+                hidden.Count == 0 ? null : () => TrackPaths(hidden, paths)).ConfigureAwait(false);
+            TrackPaths(hidden, paths);
+        }
+
+        var started = Stopwatch.GetTimestamp();
+        var pixels = await source.TakeLatestAsync().ConfigureAwait(false);
+        if (pixels is null)
+        {
+            Interlocked.Increment(ref noNewFrame);
+            return null;
+        }
+
+        var copied = Stopwatch.GetTimestamp();
+        var maskedAreas = 0;
+        if (before is not null)
+        {
+            var after = WindowList.Snapshot();
+            var screenMasks = MaskPlanner.Plan(display.Bounds, Layers(before, blockList))
+                .Concat(MaskPlanner.Plan(display.Bounds, Layers(after, blockList)))
+                .Concat(MaskPlanner.Plan(display.Bounds, SweptLayers(before, after, paths, blockList)));
+            var masks = MaskPlanner.ToFrame(screenMasks, new FrameGeometry(display.Bounds, pixels.Width, pixels.Height));
+            PixelBuffer.Mask(pixels.Bgra, pixels.Width, pixels.Height, pixels.Stride, masks);
+            maskedAreas = masks.Count;
+        }
+
+        var signature = FrameSignature.Compute(pixels.Bgra, pixels.Width, pixels.Height, pixels.Stride);
+        if (policy == ChangePolicy.OnlyIfChanged && !changes.HasChanged(signature, display.DeviceName))
+        {
+            Interlocked.Increment(ref skippedUnchanged);
+            return null;
+        }
+
+        var masked = Stopwatch.GetTimestamp();
+        var (width, height) = FrameSizing.Fit(pixels.Width, pixels.Height, s.LongEdge);
+        var jpeg = await JpegEncoder.EncodeAsync(pixels.Bgra, pixels.Width, pixels.Height, width, height, s.JpegQuality)
+            .ConfigureAwait(false);
+        var encoded = Stopwatch.GetTimestamp();
+
+        if (policy == ChangePolicy.OnlyIfChanged)
+        {
+            changes.MarkSent(signature, display.DeviceName);
+            Interlocked.Increment(ref sent);
+            Interlocked.Add(ref bytesSent, jpeg.Length);
+        }
+
+        return new SentFrame(
+            jpeg,
+            new FrameGeometry(display.Bounds, width, height),
+            display,
+            reason,
+            maskedAreas,
+            pixels.CapturedAt,
+            new FrameTimings(
+                Stopwatch.GetElapsedTime(waitStarted, started),
+                Stopwatch.GetElapsedTime(started, copied),
+                Stopwatch.GetElapsedTime(copied, masked),
+                Stopwatch.GetElapsedTime(masked, encoded)));
+    }
+
+    private static TimeSpan Interval(CaptureSettings s) =>
+        TimeSpan.FromSeconds(1 / Math.Clamp(s.FramesPerSecond, CaptureSettings.MinFramesPerSecond, CaptureSettings.MaxFramesPerSecond));
+
+    /// <summary>
+    /// Windows as they were somewhere between two listings: a window that moved covers its whole path and
+    /// counts as see-through, since what it hid during the move isn't known. Over-masking is the safe side.
+    /// </summary>
+    private static IEnumerable<WindowLayer> SweptLayers(
+        IReadOnlyList<TopLevelWindow> before,
+        IReadOnlyList<TopLevelWindow> after,
+        Dictionary<IntPtr, PixelRect> paths,
+        BlockList blockList)
+    {
+        var earlier = new Dictionary<IntPtr, PixelRect>();
+        foreach (var w in before)
+        {
+            earlier.TryAdd(w.Handle, w.Bounds);
+        }
+
+        foreach (var w in after)
+        {
+            var hasEarlier = earlier.TryGetValue(w.Handle, out var was);
+            var hasPath = paths.TryGetValue(w.Handle, out var path);
+
+            // A hidden window can swing away and back between the two listings, so its sampled path counts too.
+            var moved = (hasEarlier && was != w.Bounds) || (hasPath && path != w.Bounds);
+            var from = (hasPath, hasEarlier) switch
+            {
+                (true, true) => MaskPlanner.Sweep(path, was, 0),
+                (true, false) => path,
+                (false, true) => was,
+                _ => w.Bounds,
+            };
+            yield return new WindowLayer(
+                moved ? MaskPlanner.Sweep(from, w.Bounds, SweepMargin) : w.Bounds,
+                Blocked: blockList.IsBlocked(w.ProcessPath, w.Title),
+                Opaque: !moved && !w.ExcludedFromCapture && !w.SeeThrough);
+        }
+    }
+
+    /// <summary>Grows each hidden window's path box to include where the window is right now.</summary>
+    private static void TrackPaths(List<IntPtr> hidden, Dictionary<IntPtr, PixelRect> paths)
+    {
+        foreach (var handle in hidden)
+        {
+            if (WindowList.Bounds(handle) is { } now)
+            {
+                paths[handle] = paths.TryGetValue(handle, out var box) ? MaskPlanner.Sweep(box, now, 0) : now;
+            }
+        }
+    }
+
+    private static IEnumerable<WindowLayer> Layers(IReadOnlyList<TopLevelWindow> windows, BlockList blockList) =>
+        windows.Select(w => new WindowLayer(
+            w.Bounds,
+            Blocked: blockList.IsBlocked(w.ProcessPath, w.Title),
+            Opaque: !w.ExcludedFromCapture && !w.SeeThrough));
+
+    private (DisplayInfo Display, FocusReason Reason) ChooseDisplay(CaptureSettings s)
+    {
+        var displays = Displays.All();
+        var (foreground, isSaraj) = WindowList.Foreground();
+        var (name, reason) = FocusDisplayPolicy.Choose(
+            displays.Select(d => d.DeviceName).ToList(),
+            (displays.FirstOrDefault(d => d.IsPrimary) ?? displays[0]).DeviceName,
+            DisplayOverride ?? s.PinnedDisplay,
+            foreground == IntPtr.Zero ? null : Displays.FromWindow(foreground).DeviceName,
+            isSaraj,
+            Displays.UnderCursor().DeviceName,
+            captureDisplay?.DeviceName);
+
+        return (displays.First(d => string.Equals(d.DeviceName, name, StringComparison.OrdinalIgnoreCase)), reason);
+    }
+
+    private async Task ReleaseCaptureAsync()
+    {
+        await captureGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            capture?.Dispose();
+            capture = null;
+            captureDisplay = null;
+        }
+        finally
+        {
+            captureGate.Release();
+        }
+    }
+
+    private void SetStatus(string status)
+    {
+        Status = status;
+        StatusChanged?.Invoke(this, status);
+    }
+
+    private static string Describe(FocusReason reason) => reason switch
+    {
+        FocusReason.Pinned => "pinned",
+        FocusReason.ActiveWindow => "has the active window",
+        FocusReason.MousePointer => "has the pointer",
+        FocusReason.Previous => "kept while you use Saraj",
+        _ => "primary",
+    };
+}

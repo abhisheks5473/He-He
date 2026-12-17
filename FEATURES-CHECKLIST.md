@@ -1,6 +1,6 @@
 # Saraj feature checklist
 
-*Last updated: 2026-12-17, after milestone 1 (skeleton).*
+*Last updated: 2026-12-17, after milestone 2 (screen capture).*
 
 One box per feature. IDs match [PLAN.md](PLAN.md) section 3, where each feature's Windows implementation is described. Each line ends with its milestone (M) and the expected outcome:
 
@@ -37,8 +37,10 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 
 ## How it works
 - [ ] H1 Continuous screen capture; up to 1 frame/second to the model from the focus display; other displays on request · M2 · Partial
+  - *M2: capture runs on Windows.Graphics.Capture. It streams the display with the active window (or a pinned one) at up to 1 frame a second, never closer than the interval, as 1280 px JPEGs, and skips unchanged frames. Measured on this PC (2560×1600 display at 150% scaling, 1280×800 frames of about 80 KB): copy 20–40 ms, mask 13–24 ms, encode 18–27 ms. With apps hidden, each frame also waits 55–80 ms for a picture newer than the window positions (see V6). Sending frames to the model, and other displays on request, come with M4.*
 - [ ] H2 Voice sent to the model as raw audio · M3–4 · Full
 - [ ] H3 Streaming pipeline with no screenshot round-trips in live mode · M2–4 · Full
+  - *M2: the capture side streams on its own; no screenshot is taken per step. The network side comes in M4.*
 - [ ] H4 Default and Fastest use the same model with different settings · M8 · Adapted
 
 ## Opening and interface
@@ -72,6 +74,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] P4 60-second grid test: hits, median and 90th percentile ms (Saraj.Bench) · M9 · Full
 - [ ] P5 Waits for apps to settle; respects apps that limit input speed · M5 · Full
 - [ ] P6 Stage timers (capture, send, speech end, tool call, input) on a diagnostics page · M4–5 · Full
+  - *M2: the capture preview shows copy, mask and encode times for every frame. Send, speech and input timers come with M4–5.*
 
 ## Staying in control
 - [ ] K1 Your mouse or keyboard input pauses Saraj at once; it may resume after you've been idle · M6 · Full
@@ -95,14 +98,17 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 
 ## Privacy
 - [ ] V1 Frames and audio never written to disk; data goes only to your chosen provider · M2–4 · Partial (training use depends on the provider's terms)
+  - *M2: frames stay in memory. The only ways one reaches disk are the preview's Save this frame button and the SARAJ_DEBUG_SAVE_FRAMES developer switch, which warns on screen and in the log.*
 - [ ] V2 Flagged events logged locally only, 30 days by default, clearable · M6, M8 · Adapted
 - [ ] V3 Sees and hears only while active; pauses on mute, pause and screen lock · M2–3 · Full
+  - *M2: capture runs only while the preview is open, stops on Pause and on screen lock, and releases the display while paused. Microphone in M3; tying capture to the session in M4.*
 - [ ] V4 Chats opened elsewhere follow those apps' own settings · M8 · Full
 - [x] V5 Runs as a standard user; no admin rights needed · M1 · Full
-- [ ] V6 *(Improvement)* Block chosen apps or windows from capture · M2 · Full
+- [x] V6 *(Improvement)* Block chosen apps or windows from capture · M2 · Full
+  - *M2: Settings → Screen hides apps by program name and windows by title words. Their visible parts are painted over before encoding; windows above them stay visible. Because a captured picture trails window positions by a frame or two, Saraj reads positions, waits for a newer picture (55–80 ms on this PC), samples hidden windows each frame meanwhile, and masks the whole path a moving one covered. A desktop test swings a hidden window at up to 3000 px a second with direction changes: since this fix it passed 59 of 60 separate runs; the one failure showed a still lime area that didn't follow the window and didn't recur. Before the fix, most frames leaked a sliver. Also checked by unit tests, other desktop capture tests, and MANUAL-TESTS 2.5–2.8.*
 - [ ] V7 *(Improvement)* Local action log with viewer and Clear · M8 · Full
-- [ ] V8 Saraj's own windows hidden from capture · M2 · Full
-  - *M1: the panel and Settings window are hidden from capture (checked with a screen grab). Overlay windows follow in M7.*
+- [x] V8 Saraj's own windows hidden from capture · M2 · Full
+  - *M2: the panel, Settings and capture preview are excluded from capture; checked in real captured frames (the preview never shows itself or the panel). Every new window goes through the same guard, and the overlay is re-checked in M7.*
 - [ ] V9 API keys stored in Windows Credential Manager, never in files or URLs · M4 · Full
 
 ## Setup and requirements
@@ -111,6 +117,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] R3 Drag-into-permission-list step · — · N/A
 - [ ] R4 Typing works with no microphone · M3 · Full
 - [ ] R5 Diagnostics page: key test, hotkey test, mic test, capture test, version · M8 · Adapted
+  - *M2: the capture test exists as the capture preview (Settings → Preview what Saraj sees). The full diagnostics page comes in M8.*
 
 ## Availability
 - [ ] A1 Windows desktop app · M10 · Full
@@ -131,6 +138,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 ## Reference limitations
 - [ ] L1 Zoom: Ctrl+wheel now; real two-finger pinch as a stretch goal · M5 / stretch · Partial
 - [ ] L2 Pauses automatically when Windows locks · M2 · Full
+  - *M2: built (screen lock, disconnect and sign-out pause capture; unlock resumes it). Waiting on MANUAL-TESTS 2.14, which needs locking Windows.*
 - [ ] L5 Lower frame rate on battery saver, with a notice · M9 · Full
 
 ## Demo tasks (manual end-to-end tests in docs/MANUAL-TESTS.md)

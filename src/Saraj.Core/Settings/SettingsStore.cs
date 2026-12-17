@@ -55,7 +55,7 @@ public sealed class SettingsStore(string filePath)
                 var json = File.ReadAllText(FilePath);
                 var settings = JsonSerializer.Deserialize<SarajSettings>(json, JsonOptions)
                     ?? throw new JsonException("settings.json is empty.");
-                return new SettingsLoadResult(settings, SettingsLoadStatus.Loaded);
+                return new SettingsLoadResult(settings.Normalize(), SettingsLoadStatus.Loaded);
             }
             catch (JsonException)
             {
