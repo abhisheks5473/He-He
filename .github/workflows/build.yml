@@ -1,0 +1,28 @@
+name: build
+
+on:
+  push:
+    branches: [main, saraj/plan]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore Saraj.slnx
+
+      - name: Build
+        run: dotnet build Saraj.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test --solution Saraj.slnx -c Release --no-build

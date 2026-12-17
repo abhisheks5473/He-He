@@ -1,0 +1,187 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using Saraj.App.Panel;
+using Saraj.App.SettingsUi;
+using Saraj.App.Tray;
+using Saraj.Core;
+using Saraj.Core.Hotkeys;
+using Saraj.Core.Logging;
+using Saraj.Core.Settings;
+using Saraj.Platform.Hotkeys;
+
+namespace Saraj.App;
+
+/// <summary>Wires the tray icon, panel, settings and global shortcut together.</summary>
+internal sealed class AppController : IDisposable
+{
+    public const string FeedbackUrl = "https://github.com/abhisheks5473/He-He/issues/new";
+
+    private readonly SettingsStore store;
+    private readonly SarajSettings settings;
+    private readonly SettingsLoadResult loadResult;
+    private readonly PanelWindow panel;
+    private readonly TrayIcon tray;
+    private readonly GlobalHotkey hotkey;
+    private SettingsWindow? settingsWindow;
+
+    public AppController(SettingsStore store, SettingsLoadResult loadResult)
+    {
+        this.store = store;
+        this.loadResult = loadResult;
+        settings = loadResult.Settings;
+
+        panel = new PanelWindow(settings, SaveSettings)
+        {
+            Icon = IconFactory.CreateImageSource(32),
+        };
+
+        tray = new TrayIcon();
+        tray.OpenRequested += (_, _) => ShowPanel();
+        tray.SettingsRequested += (_, _) => ShowSettings();
+        tray.FeedbackRequested += (_, _) => OpenFeedback();
+        tray.QuitRequested += (_, _) => Application.Current.Shutdown();
+
+        hotkey = new GlobalHotkey();
+        hotkey.Pressed += (_, _) => panel.Toggle();
+    }
+
+    public HotkeyGesture? CurrentHotkey => hotkey.Current;
+
+    public void Start()
+    {
+        if (loadResult.Status == SettingsLoadStatus.RecoveredFromCorruptFile)
+        {
+            tray.ShowNotice(
+                "Settings were reset",
+                "Saraj couldn't read its settings file, so it started with defaults. The old file was kept next to the new one.");
+        }
+
+        var result = RegisterHotkey(ConfiguredHotkey());
+        if (result.Succeeded && !settings.FirstRunNoticeShown)
+        {
+            tray.ShowNotice("Saraj is running", $"Press {result.Gesture} to open the panel. Saraj lives in the tray.");
+            settings.FirstRunNoticeShown = true;
+            SaveSettings();
+        }
+    }
+
+    public void ShowPanel() => panel.ShowPanel();
+
+    /// <summary>Switches to a new launch shortcut. On failure the old one stays active.</summary>
+    public HotkeyRegistrationResult ChangeHotkey(HotkeyGesture gesture)
+    {
+        var previous = hotkey.Current;
+        var result = hotkey.Register(gesture);
+        if (result.Succeeded)
+        {
+            settings.Hotkey = gesture.ToString();
+            SaveSettings();
+            ShowHotkey(gesture);
+            Log.Info($"Launch shortcut changed to {gesture}.");
+        }
+        else if (previous is not null)
+        {
+            hotkey.Register(previous);
+        }
+
+        return result;
+    }
+
+    public void Dispose()
+    {
+        hotkey.Dispose();
+        tray.Dispose();
+        settingsWindow?.Close();
+        panel.CloseForShutdown();
+    }
+
+    private HotkeyGesture ConfiguredHotkey()
+    {
+        if (HotkeyGesture.TryParse(settings.Hotkey, out var gesture, out var error))
+        {
+            return gesture;
+        }
+
+        Log.Warn($"Saved shortcut \"{settings.Hotkey}\" is invalid ({error}); using {HotkeyGesture.Default}.");
+        return HotkeyGesture.Default;
+    }
+
+    private HotkeyRegistrationResult RegisterHotkey(HotkeyGesture gesture)
+    {
+        var result = hotkey.Register(gesture);
+        if (result.Succeeded)
+        {
+            Log.Info($"Launch shortcut {gesture} registered.");
+            ShowHotkey(gesture);
+            return result;
+        }
+
+        Log.Warn($"Launch shortcut {gesture} not available: {result.Status} (error {result.Win32Error}).");
+        ShowHotkey(null);
+
+        var free = HotkeyGesture.Alternatives
+            .Where(g => g != gesture && HotkeyProbe.IsFree(g))
+            .Select(g => g.ToString())
+            .ToList();
+        var suggestion = free.Count > 0
+            ? $" Free on this PC: {string.Join(", ", free)}."
+            : string.Empty;
+        tray.ShowNotice(
+            "Shortcut not available",
+            $"{gesture} is already used by Windows or another app.{suggestion} Open Saraj from the tray icon, and pick a shortcut in Settings.");
+        return result;
+    }
+
+    private void ShowHotkey(HotkeyGesture? gesture)
+    {
+        tray.SetHotkeyText(gesture?.ToString());
+        panel.SetHotkeyText(gesture?.ToString());
+    }
+
+    public void ShowSettings()
+    {
+        if (settingsWindow is { IsLoaded: true })
+        {
+            settingsWindow.Activate();
+            return;
+        }
+
+        settingsWindow = new SettingsWindow(this)
+        {
+            Icon = panel.Icon,
+        };
+        settingsWindow.Closed += (_, _) => settingsWindow = null;
+        settingsWindow.Show();
+        settingsWindow.Activate();
+    }
+
+    private void SaveSettings()
+    {
+        try
+        {
+            store.Save(settings);
+        }
+        catch (IOException ex)
+        {
+            Log.Error("Could not save settings.", ex);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            Log.Error("Could not save settings.", ex);
+        }
+    }
+
+    private static void OpenFeedback()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(FeedbackUrl) { UseShellExecute = true });
+        }
+        catch (Win32Exception ex)
+        {
+            Log.Error("Could not open the feedback page.", ex);
+        }
+    }
+}

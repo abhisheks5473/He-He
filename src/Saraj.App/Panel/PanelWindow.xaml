@@ -1,0 +1,98 @@
+<Window x:Class="Saraj.App.Panel.PanelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Saraj"
+        Width="620"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        Topmost="True"
+        ShowInTaskbar="True"
+        ShowActivated="True"
+        WindowStartupLocation="Manual"
+        Left="-10000"
+        Top="-10000"
+        AutomationProperties.Name="Saraj panel">
+
+    <!-- The 12-pixel margin leaves room for the shadow; the visible panel is the Border. -->
+    <Border x:Name="Shell"
+            Margin="12"
+            CornerRadius="18"
+            Background="{StaticResource Saraj.PanelBrush}"
+            BorderBrush="{StaticResource Saraj.LineBrush}"
+            BorderThickness="1"
+            Padding="12,10,10,10"
+            MouseLeftButtonDown="OnShellMouseDown">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.5" Color="Black" />
+        </Border.Effect>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Saraj badge: a saffron hexagon with a pointer. Also the drag handle. -->
+            <Viewbox Width="30" Height="30" Margin="0,0,10,0" VerticalAlignment="Center"
+                     ToolTip="Drag to move. Drop near a top corner to snap there.">
+                <Canvas Width="28" Height="28">
+                    <Polygon Points="14,1 25.3,7.5 25.3,20.5 14,27 2.7,20.5 2.7,7.5"
+                             Fill="{StaticResource Saraj.SaffronBrush}" />
+                    <Polygon Points="10,7 10,20 13.2,17 15.6,22 17.6,21 15.2,16.2 19.5,16"
+                             Fill="{StaticResource Saraj.IndigoBrush}" />
+                </Canvas>
+            </Viewbox>
+
+            <Grid Grid.Column="1" VerticalAlignment="Center">
+                <TextBox x:Name="Input"
+                         Style="{StaticResource Saraj.InputBox}"
+                         AutomationProperties.Name="Ask Saraj"
+                         KeyDown="OnInputKeyDown"
+                         TextChanged="OnInputTextChanged" />
+                <TextBlock x:Name="Placeholder"
+                           Text="Ask Saraj, or type a task"
+                           IsHitTestVisible="False"
+                           Foreground="{StaticResource Saraj.TextDimBrush}"
+                           FontSize="15"
+                           Margin="3,0,0,0"
+                           VerticalAlignment="Center" />
+            </Grid>
+
+            <Button x:Name="ModeButton"
+                    Grid.Column="2"
+                    Style="{StaticResource Saraj.IconButton}"
+                    Click="OnModeClick"
+                    ToolTip="Switch between typing and voice (Ctrl+D)"
+                    AutomationProperties.Name="Switch between typing and voice">
+                <TextBlock x:Name="ModeGlyph" FontFamily="{StaticResource Saraj.IconFont}" FontSize="16" />
+            </Button>
+
+            <Button x:Name="HideButton"
+                    Grid.Column="3"
+                    Style="{StaticResource Saraj.IconButton}"
+                    Opacity="0"
+                    Click="OnHideClick"
+                    ToolTip="Minimize"
+                    AutomationProperties.Name="Minimize Saraj">
+                <TextBlock FontFamily="{StaticResource Saraj.IconFont}" FontSize="11" Text="&#xE711;" />
+            </Button>
+
+            <TextBlock x:Name="Status"
+                       Grid.Row="1"
+                       Grid.Column="1"
+                       Grid.ColumnSpan="3"
+                       Margin="3,8,0,2"
+                       Style="{StaticResource Saraj.Body}"
+                       Visibility="Collapsed" />
+        </Grid>
+    </Border>
+</Window>

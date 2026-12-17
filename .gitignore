@@ -1,0 +1,26 @@
+# Build output
+bin/
+obj/
+artifacts/
+publish/
+TestResults/
+*.binlog
+
+# IDE files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.rsuser
+
+# Local secrets and runtime data (never commit)
+*.env
+.env*
+secrets*.json
+*.pfx
+*.snk
+
+# OS files
+Thumbs.db
+Desktop.ini

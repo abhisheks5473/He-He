@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Saraj.App/Saraj.App.csproj" />
+    <Project Path="src/Saraj.Core/Saraj.Core.csproj" />
+    <Project Path="src/Saraj.Platform/Saraj.Platform.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Saraj.Core.Tests/Saraj.Core.Tests.csproj" />
+  </Folder>
+</Solution>

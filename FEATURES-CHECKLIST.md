@@ -1,0 +1,160 @@
+# Saraj feature checklist
+
+*Last updated: 2026-12-17, after milestone 1 (skeleton).*
+
+One box per feature. IDs match [PLAN.md](PLAN.md) section 3, where each feature's Windows implementation is described. Each line ends with its milestone (M) and the expected outcome:
+
+- **Full**: same behavior as the reference
+- **Adapted**: same goal, done the Windows way
+- **Partial**: works with a stated limit
+- **Not possible**: alternative given in PLAN.md section 4
+- **N/A**: doesn't apply to a bring-your-own-key Windows app
+
+A box is ticked only when the feature works and its tests pass. When a feature ends up partial, the box stays empty and a note says what's missing.
+
+## Core abilities
+- [ ] C1 Voice or text task; it looks, clicks, types, scrolls and switches apps while you watch · M4–5 · Full
+- [ ] C2 Walk-me-through (teach) mode and do-it mode · M7 · Full
+- [ ] C3 Starts step one before you finish explaining · M3–4 · Partial
+- [ ] C4 Voice and typing in one session; Ctrl+D toggle while the panel has focus · M3 · Full
+  - *M1: Ctrl+D toggle and the saved mode work. Voice input arrives in M3.*
+- [ ] C5 Change direction mid-task; type follow-ups after starting by voice · M4 · Full
+- [ ] C6 Refer to what's on screen ("this document", "the selected chart") · M5 · Full
+- [ ] C7 Works in unfamiliar software, reads manuals, fixes its own mistakes · M4 · Full (model-dependent)
+- [ ] C8 Reacts to non-speech sounds (opt-in snap/clap, only to approve a pending review) · M3 · Partial
+- [ ] C9 Memory, with Reset · M8 · Full
+- [ ] C10 Opens a separate text chat or a configured coding-agent command · M8 · Adapted
+- [ ] C11 Drives apps not built for voice; Saraj's own UI is keyboard- and screen-reader-friendly · all · Full
+
+## Overlay and teaching
+- [ ] O1 Draws text, circles, arrows, freehand drawings and notes · M7 · Full
+- [ ] O2 Points to a control when asked where it is; operates it when asked to · M7 · Full
+- [ ] O3 Custom panels anywhere on screen · M7 · Full
+- [ ] O4 Answers as floating text; "text replies" option mutes speech · M7 · Partial
+- [ ] O5 Restyle text color, background color and size · M7 · Full
+- [ ] O6 Sketches simple diagrams and flowcharts · M7 · Full
+- [ ] O7 Clear any drawing by asking, or with the X at its top-left corner · M7 · Full
+
+## How it works
+- [ ] H1 Continuous screen capture; up to 1 frame/second to the model from the focus display; other displays on request · M2 · Partial
+- [ ] H2 Voice sent to the model as raw audio · M3–4 · Full
+- [ ] H3 Streaming pipeline with no screenshot round-trips in live mode · M2–4 · Full
+- [ ] H4 Default and Fastest use the same model with different settings · M8 · Adapted
+
+## Opening and interface
+- [ ] I1 Start menu shortcut and tray icon · M1 · Adapted
+  - *M1: tray icon done. The Start menu shortcut comes with the package in M10.*
+- [x] I2 Tray icon and global hotkey · M1 · Adapted
+- [x] I3 Default hotkey Win+Alt+Space, checked against Windows shortcuts and taken hotkeys · M1 · Adapted
+- [ ] I4 Panel opens top center, drags/snaps to either top corner, minimizes with the hotkey or a hover X · M1 · Full
+  - *M1: built. Automated checks pass (opens top center, hotkey toggles it, the X hides it, snap maths unit-tested). Waiting on the drag-to-corner check in MANUAL-TESTS 1.5, which needs a real mouse.*
+- [ ] I5 Activity indicator in Saraj's own design (hexagon badge and edge glow) · M7 · Full
+- [ ] I6 Click the mic to talk; click the waveform to end the voice connection · M3 · Full
+- [ ] I7 Mute from the mic icon in the expanded text field · M3 · Full
+- [ ] I8 Setup demo with pause, step and replay on the arrow keys; never uses screen or mic · M8 · Full
+- [ ] I9 Reminders during long sessions · M9 · Full
+- [ ] I10 Tray right-click menu: Send Feedback, Settings, Quit · M1 · Adapted
+  - *M1: built. Waiting on the tray menu check in MANUAL-TESTS 1.12–1.13, which needs a real right-click.*
+
+## Settings
+- [ ] S1 Custom instructions · M8 · Full
+- [ ] S2 Action speed: Deliberate, Balanced (default), Fast · M5 · Full
+- [ ] S3 Model speed: Default and Fastest, applied at the next session start · M8 · Adapted
+- [ ] S4 Keep focus in Saraj · M8 · Partial
+- [ ] S5 Memory reset · M8 · Full
+- [ ] S6 Shortcut editor with conflict check · M8 · Full
+  - *M1: Settings offers a list of shortcuts with Windows-clash and already-taken checks. The free-form editor comes in M8.*
+
+## Speed and performance (our own measurements)
+- [ ] P1 Live mode compared with Saraj's turn-based mode on the same PC · M9–10 · Full
+- [ ] P2 Timed suite of about 10 Windows tasks · M10 · Adapted
+- [ ] P3 Moving-target clicks per minute (Saraj.Bench) · M9 · Full
+- [ ] P4 60-second grid test: hits, median and 90th percentile ms (Saraj.Bench) · M9 · Full
+- [ ] P5 Waits for apps to settle; respects apps that limit input speed · M5 · Full
+- [ ] P6 Stage timers (capture, send, speech end, tool call, input) on a diagnostics page · M4–5 · Full
+
+## Staying in control
+- [ ] K1 Your mouse or keyboard input pauses Saraj at once; it may resume after you've been idle · M6 · Full
+- [ ] K2 Talking over Saraj interrupts it · M3, M6 · Full
+- [ ] K3 Stop cancels the task and keeps Saraj open · M6 · Full
+- [ ] K4 Esc twice within 1 second stops it · M6 · Full
+- [ ] K5 The launch hotkey stops the session · M6 · Full
+- [ ] K6 Continue or Enter resumes, keeping your draft · M6 · Full
+- [ ] K7 Review pause before send, delete, buy or post; approve by click, Enter or "yes" · M6 · Full
+- [ ] K8 Bulk deletes slowed, then blocked · M6 · Full
+- [ ] K9 Kill switches for screen and input; microphone privacy toggle · M6, M8 · Adapted
+- [ ] K10 Clear notice when the target app runs as administrator (Windows blocks the input) · M5–6 · Full
+
+## Safety
+- [ ] Y1 Tier 1 local rules on every action, synchronous; optional tier-2 reasoning check on flagged actions · M6 · Adapted
+- [ ] Y2 Probes on model internals · — · Not possible (replaced by tier-1 rules)
+- [ ] Y3 Risk coverage: risky actions (tier 1), mismatch with your request (tier 2), bio/chem/cyber (provider), standing safety instructions always on · M6 · Partial
+- [ ] Y4 Rule unit tests, prompt-injection test pages and a manual red-team script · M6, M10 · Adapted
+- [ ] Y5 Never types into password fields or types card/ID-like numbers · M6 · Full
+- [ ] Y6 Text on screen is treated as data, never as instructions · M4, M6 · Full
+
+## Privacy
+- [ ] V1 Frames and audio never written to disk; data goes only to your chosen provider · M2–4 · Partial (training use depends on the provider's terms)
+- [ ] V2 Flagged events logged locally only, 30 days by default, clearable · M6, M8 · Adapted
+- [ ] V3 Sees and hears only while active; pauses on mute, pause and screen lock · M2–3 · Full
+- [ ] V4 Chats opened elsewhere follow those apps' own settings · M8 · Full
+- [x] V5 Runs as a standard user; no admin rights needed · M1 · Full
+- [ ] V6 *(Improvement)* Block chosen apps or windows from capture · M2 · Full
+- [ ] V7 *(Improvement)* Local action log with viewer and Clear · M8 · Full
+- [ ] V8 Saraj's own windows hidden from capture · M2 · Full
+  - *M1: the panel and Settings window are hidden from capture (checked with a screen grab). Overlay windows follow in M7.*
+- [ ] V9 API keys stored in Windows Credential Manager, never in files or URLs · M4 · Full
+
+## Setup and requirements
+- [ ] R1 Windows 11 22H2 or later, x64 · M10 · Adapted
+- [ ] R2 Setup checks for capture, input (with the admin-app warning) and microphone privacy · M8 · Adapted
+- [ ] R3 Drag-into-permission-list step · — · N/A
+- [ ] R4 Typing works with no microphone · M3 · Full
+- [ ] R5 Diagnostics page: key test, hotkey test, mic test, capture test, version · M8 · Adapted
+
+## Availability
+- [ ] A1 Windows desktop app · M10 · Full
+- [ ] A2 Plan tiers and regions · — · N/A (bring your own key)
+- [ ] A3 Gradual rollout · — · N/A
+
+## Usage, limits and cost
+- [ ] U1 Saraj is free; you pay the provider directly · — · Adapted
+- [ ] U2 Session timer runs while connected (listening, typing or acting) · M9 · Full
+- [ ] U3 Daily and weekly dollar budgets with an hours-left estimate · M9 · Adapted
+- [ ] U4 Usage checked on connect and about once a minute · M9 · Full
+- [ ] U5 Notices at 10–40%, and at 60–90% after resuming; each closes after 20 seconds · M9 · Full
+- [ ] U6 First time at 50% or more: pause work and listening and ask; once per period; no automatic restart · M9 · Full
+- [ ] U7 At 100%: ask before going over budget; optional hard cap · M9 · Adapted
+- [ ] U8 Buying credits · — · N/A (link to provider billing)
+- [ ] U9 Cost from the provider's token counts, shown per minute and per session; editable price table · M9 · Adapted
+
+## Reference limitations
+- [ ] L1 Zoom: Ctrl+wheel now; real two-finger pinch as a stretch goal · M5 / stretch · Partial
+- [ ] L2 Pauses automatically when Windows locks · M2 · Full
+- [ ] L5 Lower frame rate on battery saver, with a notice · M9 · Full
+
+## Demo tasks (manual end-to-end tests in docs/MANUAL-TESTS.md)
+- [ ] D1 Move a meeting by voice
+- [ ] D2 Recipe to grocery cart while starting a playlist (stops at review before ordering)
+- [ ] D3 Place an overlay over a maps page
+- [ ] D4 Adjust a WebGL shader by voice
+- [ ] D5 Attach a 3-second screen recording to an email reply (stops at review before sending)
+- [ ] D6 Screenshots, screen recording and web clips with Snipping Tool
+- [ ] D7 Play 2048 by voice
+- [ ] D8 Referee rock-paper-scissors in the Camera app with a score panel
+- [ ] D9 Scrub a video in Media Player to find a frame
+- [ ] D10 Build a Power Automate for desktop flow
+- [ ] D11 Write HTML in Notepad and preview it in a browser
+- [ ] D12 Fill a shopping cart (stops before checkout)
+- [ ] D13 Draw a clock in Paint
+- [ ] D14 Edit and export a Clipchamp project by voice
+
+## Engineering
+- [ ] E1 Live provider: Gemini Live (audio, frames, tool calls, transcripts, goAway, resumption, sliding window, usage) · M4
+- [ ] E2 Turn-based provider: Claude computer-use toolset · M4
+- [ ] E3 Unit tests for the action executor and safety rules · M5–6
+- [ ] E4 Fake-WebSocket integration tests for the live protocol · M4
+- [ ] E5 Manual end-to-end test script · M10
+- [ ] E6 README: setup, permissions, adding an API key, hotkeys, known limitations, measured latency · M10
+- [ ] E7 Self-contained build (zip); installer if approved · M10
+- [ ] E8 Final summary of done, partial and not possible, with reasons · M10

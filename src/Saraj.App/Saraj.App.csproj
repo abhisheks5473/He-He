@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22621.0</SupportedOSPlatformVersion>
+    <RootNamespace>Saraj.App</RootNamespace>
+    <AssemblyName>Saraj</AssemblyName>
+    <UseWPF>true</UseWPF>
+    <!-- Only for the tray icon (NotifyIcon); all other UI is WPF. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WPF takes per-monitor DPI awareness from app.manifest, so keep it there (WinForms prefers a property). -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Keep WinForms and System.Drawing out of the global usings so WPF names stay unambiguous. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Saraj.Core\Saraj.Core.csproj" />
+    <ProjectReference Include="..\Saraj.Platform\Saraj.Platform.csproj" />
+  </ItemGroup>
+
+</Project>
