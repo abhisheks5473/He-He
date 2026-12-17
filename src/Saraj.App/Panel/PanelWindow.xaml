@@ -1,6 +1,7 @@
 <Window x:Class="Saraj.App.Panel.PanelWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:panel="clr-namespace:Saraj.App.Panel"
         Title="Saraj"
         Width="620"
         SizeToContent="Height"
@@ -35,6 +36,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -67,17 +69,47 @@
                            VerticalAlignment="Center" />
             </Grid>
 
-            <Button x:Name="ModeButton"
+            <!-- Voice mode only: mute closes the microphone; the slash shows it is off. -->
+            <Button x:Name="MuteButton"
                     Grid.Column="2"
                     Style="{StaticResource Saraj.IconButton}"
-                    Click="OnModeClick"
-                    ToolTip="Switch between typing and voice (Ctrl+D)"
-                    AutomationProperties.Name="Switch between typing and voice">
-                <TextBlock x:Name="ModeGlyph" FontFamily="{StaticResource Saraj.IconFont}" FontSize="16" />
+                    Visibility="Collapsed"
+                    Click="OnMuteClick"
+                    ToolTip="Mute the microphone"
+                    AutomationProperties.Name="Mute the microphone">
+                <Grid>
+                    <TextBlock FontFamily="{StaticResource Saraj.IconFont}" FontSize="16" Text="&#xE720;" />
+                    <Line x:Name="MuteSlash" X1="2" Y1="2" X2="16" Y2="16" StrokeThickness="2"
+                          Stroke="{StaticResource Saraj.SaffronBrush}" Visibility="Collapsed" />
+                </Grid>
+            </Button>
+
+            <!-- Typing mode: the mic starts voice. -->
+            <Button x:Name="TalkButton"
+                    Grid.Column="3"
+                    Style="{StaticResource Saraj.IconButton}"
+                    Click="OnTalkClick"
+                    ToolTip="Talk to Saraj (Ctrl+D)"
+                    AutomationProperties.Name="Talk to Saraj">
+                <TextBlock FontFamily="{StaticResource Saraj.IconFont}" FontSize="16" Text="&#xE720;" />
+            </Button>
+
+            <!-- Voice mode: the live waveform; clicking it ends the voice connection. -->
+            <Button x:Name="WaveButton"
+                    Grid.Column="3"
+                    Width="96"
+                    Style="{StaticResource Saraj.IconButton}"
+                    Visibility="Collapsed"
+                    Click="OnWaveClick"
+                    ToolTip="End voice (Ctrl+D)"
+                    AutomationProperties.Name="End voice">
+                <panel:WaveformView x:Name="Wave" Width="80" Height="22"
+                                    VoiceBrush="{StaticResource Saraj.MintBrush}"
+                                    QuietBrush="{StaticResource Saraj.TextDimBrush}" />
             </Button>
 
             <Button x:Name="HideButton"
-                    Grid.Column="3"
+                    Grid.Column="4"
                     Style="{StaticResource Saraj.IconButton}"
                     Opacity="0"
                     Click="OnHideClick"
@@ -89,7 +121,7 @@
             <TextBlock x:Name="Status"
                        Grid.Row="1"
                        Grid.Column="1"
-                       Grid.ColumnSpan="3"
+                       Grid.ColumnSpan="4"
                        Margin="3,8,0,2"
                        Style="{StaticResource Saraj.Body}"
                        Visibility="Collapsed" />

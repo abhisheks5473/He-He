@@ -65,6 +65,33 @@ Saraj doesn't send frames anywhere yet. The capture preview shows exactly what i
 | 2.15 | While the preview is open, look at the edges of the captured display. | Note whether Windows draws a yellow capture border. Saraj asks for none, but some Windows builds draw one for desktop apps anyway; that's Windows' own capture indicator and is fine. |
 | 2.16 | Close the preview. | The log says "Screen capture stopped." Saraj's CPU use in Task Manager drops to about 0. |
 
+## Milestone 3: voice
+
+Saraj hears you and can be talked over, but doesn't send audio anywhere or act on it yet (that's milestone 4). Watch the Windows microphone indicator in the taskbar: it should show exactly when Saraj listens. Tests 3.11 and 3.12 play a quiet chime, so turn your volume to a normal level first.
+
+| # | Steps | Expected |
+|---|---|---|
+| 3.1 | Open the panel in typing mode. | A mic button sits at the right of the text box. The Windows microphone indicator is off. |
+| 3.2 | Click the mic (or press Ctrl+D). | The mic turns into a waveform. The status says "Listening (your microphone's name)…". The Windows microphone indicator comes on. |
+| 3.3 | Say a sentence, then stop. | Bars move and turn mint while you speak. The status says "Hearing you…", then "Heard you…" about 0.7 s after you stop. |
+| 3.4 | Stay quiet for 10 seconds with normal room noise (fan, typing). | Bars stay grey and low. The status doesn't change to "Hearing you…". |
+| 3.5 | Type in the text box while in voice mode and press Enter. | Typing works as in typing mode. |
+| 3.6 | Click the mute button (the mic left of the waveform). | A saffron slash crosses the mic, the waveform goes flat, the status says "Muted…", and the Windows microphone indicator goes off. Click it again: listening resumes. |
+| 3.7 | Click the waveform. | Back to typing mode. The microphone indicator goes off. |
+| 3.8 | In voice mode, minimize the panel (the X, or Win+Alt+Space). Open it again. | While minimized the microphone indicator is off. On reopening, Saraj listens again. |
+| 3.9 | In voice mode, lock Windows (Win+L), wait 10 seconds, and unlock. | The log has "Microphone off." when locking and "Microphone on" after unlocking, and the panel is listening again. |
+| 3.10 | Open **Settings → Voice**. | Defaults: Windows default microphone, Normal (0.7 s), echo cancellation ticked, snap unticked. The line under echo cancellation says whether your microphone reports it. |
+| 3.11 | Choose **Test microphone** and speak. | The level strip moves and shows dB, with "speech" while you talk. **Stop test** turns the microphone off (unless the panel is listening). |
+| 3.12 | Choose **Test talk-over**. Let the chime play 2–3 times, then start talking. | The chime stops within a moment of your first word. The note says "Stopped N ms after you started speaking". Record N in the results. Repeat with headphones and with speakers. |
+| 3.13 | Choose **Test talk-over** and stay silent. | The chime plays for about 8 seconds and stops. The note says the chime finished without hearing you. With speakers, the chime itself must not stop it (echo cancellation). If it does, note your microphone and speakers. |
+| 3.14 | Tick the snap box, **Save voice settings**, then **Test microphone**. Snap your fingers or clap twice, a second apart. Then talk and type for 20 seconds. | Each snap or clap shows "Snap heard at…". Talking and typing don't. Untick and save afterwards. |
+| 3.15 | Set **Pause that ends speech** to Long (1.5 s), save, and repeat 3.3 with a 1-second pause mid-sentence. | It stays one "Hearing you…" across the pause, and "Heard you…" comes about 1.5 s after you finish. |
+| 3.16 | Pick a different microphone (if you have one), save, and repeat 3.3. | The status names the new microphone. |
+| 3.17 | Unplug a USB or Bluetooth microphone while listening. | The status says the microphone stopped. Typing still works. Plug it back in and click the mic to listen again. |
+| 3.18 | Windows Settings → Privacy & security → Microphone: turn off **Let desktop apps access your microphone**. Click the mic in Saraj's panel. | The status says Windows is blocking desktop apps from the microphone, with an **Open microphone settings** link that opens that page. Typing still works. Turn the setting back on. |
+| 3.19 | With no microphone at all (or one disabled in Sound settings), open the panel and type a request. | Typing works. Voice mode explains that no microphone was found. |
+| 3.20 | After these tests, look in `%APPDATA%\Saraj` and `%LOCALAPPDATA%\Saraj`. | Only `settings.json` and `logs`. No audio files. The logs have no transcripts. |
+
 ## Results
 
 | Date | Milestone | Windows build | Scaling / monitors | Passed | Failed (numbers and notes) | Tester |

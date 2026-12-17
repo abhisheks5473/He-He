@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Windows services: hotkeys, displays, window tools. Later: capture, audio, input, UI Automation. -->
+  <!-- Windows services: hotkeys, displays, windows, screen capture, audio. Later: input, UI Automation. -->
   <PropertyGroup>
     <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.22621.0</SupportedOSPlatformVersion>
@@ -10,6 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Saraj.Platform.Tests" />
     <ProjectReference Include="..\Saraj.Core\Saraj.Core.csproj" />
   </ItemGroup>
 

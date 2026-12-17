@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -9,6 +11,7 @@ using System.Windows.Threading;
 using Saraj.Core.Layout;
 using Saraj.Core.Logging;
 using Saraj.Core.Settings;
+using Saraj.Platform.Audio;
 using Saraj.Platform.Display;
 using Saraj.Platform.Windowing;
 using InputMode = Saraj.Core.Settings.InputMode;
@@ -17,23 +20,32 @@ namespace Saraj.App.Panel;
 
 /// <summary>
 /// The floating panel: opens at the top of the display under the pointer, in the slot the user chose
-/// (top-left, top-center or top-right), and snaps to the nearest slot after a drag.
+/// (top-left, top-center or top-right), and snaps to the nearest slot after a drag. In voice mode it listens
+/// while it is open: the mic starts voice, the waveform ends it, and mute closes the microphone. Typing works
+/// in both modes, and with no microphone at all.
 /// </summary>
 public partial class PanelWindow : Window
 {
-    private const string KeyboardGlyph = "";
-    private const string MicrophoneGlyph = "";
-
     private readonly SarajSettings settings;
     private readonly Action saveSettings;
+    private readonly VoiceEngine voice;
     private IntPtr hwnd;
     private bool allowClose;
+    private bool locked;
 
-    public PanelWindow(SarajSettings settings, Action saveSettings)
+    public PanelWindow(SarajSettings settings, Action saveSettings, VoiceEngine voice)
     {
         this.settings = settings;
         this.saveSettings = saveSettings;
+        this.voice = voice;
         InitializeComponent();
+
+        voice.Level += (_, frame) => Wave.Push(frame);
+        voice.StateChanged += (_, _) => Dispatcher.BeginInvoke(ShowVoiceState);
+        voice.SpeechStarted += (_, _) => Dispatcher.BeginInvoke(() => ShowStatus("Hearing you…"));
+        voice.SpeechEnded += (_, _) => Dispatcher.BeginInvoke(OnSpeechEnded);
+        voice.TalkedOver += (_, t) => Dispatcher.BeginInvoke(() => ShowStatus($"Stopped talking {t.DetectMs} ms after you started."));
+        IsVisibleChanged += (_, _) => UpdateListening();
 
         PreviewKeyDown += OnPreviewKeyDown;
         Shell.MouseEnter += (_, _) => UpdateHideButton();
@@ -163,9 +175,44 @@ public partial class PanelWindow : Window
     private void OnInputTextChanged(object sender, TextChangedEventArgs e) =>
         Placeholder.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    private void OnModeClick(object sender, RoutedEventArgs e) => ToggleInputMode();
+    private void OnTalkClick(object sender, RoutedEventArgs e)
+    {
+        if (settings.InputMode == InputMode.Typing)
+        {
+            ToggleInputMode();
+        }
+    }
+
+    private void OnWaveClick(object sender, RoutedEventArgs e)
+    {
+        if (settings.InputMode == InputMode.Voice)
+        {
+            ToggleInputMode();
+        }
+    }
+
+    private void OnMuteClick(object sender, RoutedEventArgs e)
+    {
+        switch (voice.State)
+        {
+            case VoiceState.Listening:
+                voice.Mute();
+                break;
+            case VoiceState.Muted:
+            case VoiceState.Unavailable:
+                StartListening();
+                break;
+        }
+    }
 
     private void OnHideClick(object sender, RoutedEventArgs e) => Hide();
+
+    /// <summary>Screen lock closes the microphone; unlocking opens it again if the panel is still in voice mode.</summary>
+    public void SetLocked(bool isLocked)
+    {
+        locked = isLocked;
+        UpdateListening();
+    }
 
     private void ToggleInputMode()
     {
@@ -176,24 +223,123 @@ public partial class PanelWindow : Window
 
     private void ApplyInputMode()
     {
-        if (settings.InputMode == InputMode.Voice)
+        var voiceMode = settings.InputMode == InputMode.Voice;
+        TalkButton.Visibility = voiceMode ? Visibility.Collapsed : Visibility.Visible;
+        WaveButton.Visibility = voiceMode ? Visibility.Visible : Visibility.Collapsed;
+        MuteButton.Visibility = voiceMode ? Visibility.Visible : Visibility.Collapsed;
+        if (!voiceMode)
         {
-            ModeGlyph.Text = MicrophoneGlyph;
-            ModeGlyph.Foreground = (Brush)FindResource("Saraj.MintBrush");
-            ShowStatus("Voice mode. Listening arrives in milestone 3; typing works now. Ctrl+D switches back.");
-        }
-        else
-        {
-            ModeGlyph.Text = KeyboardGlyph;
-            ModeGlyph.Foreground = (Brush)FindResource("Saraj.TextBrush");
             HideStatus();
+        }
+
+        // Keep keyboard focus somewhere visible after the button that had it disappears.
+        if (TalkButton.IsKeyboardFocused || WaveButton.IsKeyboardFocused)
+        {
+            (voiceMode ? WaveButton : TalkButton).Focus();
+        }
+
+        UpdateListening();
+    }
+
+    /// <summary>True while the panel is open, in voice mode, and the screen is unlocked: the only time it listens.</summary>
+    public bool WantsVoice => IsVisible && settings.InputMode == InputMode.Voice && !locked;
+
+    private void UpdateListening()
+    {
+        var shouldListen = WantsVoice;
+        if (shouldListen && voice.State == VoiceState.Off)
+        {
+            StartListening();
+        }
+        else if (!shouldListen && voice.State != VoiceState.Off)
+        {
+            voice.Stop();
         }
     }
 
-    private void ShowStatus(string text)
+    private async void StartListening()
     {
-        Status.Text = text;
+        try
+        {
+            await voice.StartAsync();
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Log.Error("Voice didn't start.", ex);
+            ShowStatus("Voice didn't start. You can keep typing; the log has details.");
+        }
+    }
+
+    private void ShowVoiceState()
+    {
+        var state = voice.State;
+        Wave.Muted = state != VoiceState.Listening;
+        MuteSlash.Visibility = state is VoiceState.Muted or VoiceState.Unavailable ? Visibility.Visible : Visibility.Collapsed;
+        var muteLabel = state == VoiceState.Listening ? "Mute the microphone" : "Turn the microphone on";
+        MuteButton.ToolTip = muteLabel;
+        AutomationProperties.SetName(MuteButton, muteLabel);
+
+        if (settings.InputMode != InputMode.Voice)
+        {
+            return;
+        }
+
+        switch (state)
+        {
+            case VoiceState.Starting:
+                ShowStatus("Starting the microphone…");
+                break;
+            case VoiceState.Listening:
+                ShowStatus($"Listening ({voice.MicrophoneName}). Speak or type. Click the waveform or press Ctrl+D to end voice.");
+                break;
+            case VoiceState.Muted:
+                ShowStatus("Muted: the microphone is off. Click the mic to turn it on. Typing still works.");
+                break;
+            case VoiceState.Unavailable when voice.ProblemKind == MicrophoneProblem.AccessDenied:
+                ShowStatus(voice.Problem, "Open microphone settings", Microphones.PrivacySettingsUri);
+                break;
+            case VoiceState.Unavailable:
+                ShowStatus(voice.Problem);
+                break;
+            case VoiceState.Off:
+                Wave.Clear();
+                break;
+        }
+    }
+
+    private void OnSpeechEnded()
+    {
+        if (voice.State == VoiceState.Listening)
+        {
+            ShowStatus("Heard you. Saraj acts on what you say once the model connection arrives in milestone 4.");
+        }
+    }
+
+    private void ShowStatus(string text, string? linkText = null, string? link = null)
+    {
+        Status.Inlines.Clear();
+        Status.Inlines.Add(new Run(text));
+        if (linkText is not null && link is not null)
+        {
+            var hyperlink = new Hyperlink(new Run(linkText)) { Foreground = (Brush)FindResource("Saraj.SaffronBrush") };
+            hyperlink.Click += (_, _) => OpenLink(link);
+            Status.Inlines.Add(new Run(" "));
+            Status.Inlines.Add(hyperlink);
+        }
+
         Status.Visibility = Visibility.Visible;
+    }
+
+    private static void OpenLink(string link)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            Log.Error($"Couldn't open {link}.", ex);
+        }
     }
 
     private void HideStatus() => Status.Visibility = Visibility.Collapsed;

@@ -7,16 +7,18 @@ using Saraj.App.Panel;
 using Saraj.App.SettingsUi;
 using Saraj.App.Tray;
 using Saraj.Core;
+using Saraj.Core.Audio;
 using Saraj.Core.Capture;
 using Saraj.Core.Hotkeys;
 using Saraj.Core.Logging;
 using Saraj.Core.Settings;
+using Saraj.Platform.Audio;
 using Saraj.Platform.Hotkeys;
 using Saraj.Platform.Session;
 
 namespace Saraj.App;
 
-/// <summary>Wires the tray icon, panel, settings and global shortcut together.</summary>
+/// <summary>Wires the tray icon, panel, voice, settings and global shortcut together.</summary>
 internal sealed class AppController : IDisposable
 {
     public const string FeedbackUrl = "https://github.com/abhisheks5473/He-He/issues/new";
@@ -28,6 +30,7 @@ internal sealed class AppController : IDisposable
     private readonly TrayIcon tray;
     private readonly GlobalHotkey hotkey;
     private readonly SessionWatcher session = new();
+    private readonly VoiceEngine voice;
     private SettingsWindow? settingsWindow;
     private CapturePreviewWindow? previewWindow;
 
@@ -37,10 +40,14 @@ internal sealed class AppController : IDisposable
         this.loadResult = loadResult;
         settings = loadResult.Settings;
 
-        panel = new PanelWindow(settings, SaveSettings)
+        voice = new VoiceEngine(settings.Voice);
+        panel = new PanelWindow(settings, SaveSettings, voice)
         {
             Icon = IconFactory.CreateImageSource(32),
         };
+
+        // Locking Windows closes the microphone; it reopens on unlock if the panel is still in voice mode.
+        session.LockChanged += (_, isLocked) => panel.Dispatcher.BeginInvoke(() => panel.SetLocked(isLocked));
 
         tray = new TrayIcon();
         tray.OpenRequested += (_, _) => ShowPanel();
@@ -56,6 +63,29 @@ internal sealed class AppController : IDisposable
 
     /// <summary>The current screen settings. Replaced as a whole on save, so capture threads never see a half-edited list.</summary>
     public CaptureSettings CaptureSettings => settings.Capture;
+
+    /// <summary>The one voice engine, shared by the panel and the Settings voice test.</summary>
+    public VoiceEngine Voice => voice;
+
+    public VoiceSettings VoiceSettings => settings.Voice;
+
+    /// <summary>A Settings voice test ended: keep the microphone on only if the panel is listening.</summary>
+    public void ReleaseVoiceTest()
+    {
+        if (!panel.WantsVoice)
+        {
+            voice.Stop();
+        }
+    }
+
+    public async Task UpdateVoiceSettingsAsync(VoiceSettings updated)
+    {
+        ArgumentNullException.ThrowIfNull(updated);
+        settings.Voice = updated.Normalize();
+        SaveSettings();
+        Log.Info($"Voice settings saved: {(updated.MicrophoneId is null ? "default microphone" : "chosen microphone")}, echo cancellation {(updated.EchoCancellation ? "on" : "off")}, pause {updated.EndOfSpeechMs} ms, snap {(updated.SnapToApprove ? "on" : "off")}.");
+        await voice.UpdateSettingsAsync(settings.Voice);
+    }
 
     public void UpdateCaptureSettings(CaptureSettings capture)
     {
@@ -125,6 +155,7 @@ internal sealed class AppController : IDisposable
         tray.Dispose();
         settingsWindow?.Close();
         previewWindow?.Close();
+        voice.Stop();
         session.Dispose();
         panel.CloseForShutdown();
     }

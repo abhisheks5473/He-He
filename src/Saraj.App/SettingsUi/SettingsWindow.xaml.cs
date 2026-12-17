@@ -15,7 +15,7 @@ using Saraj.Platform.Windowing;
 namespace Saraj.App.SettingsUi;
 
 /// <summary>
-/// Milestone 1 settings: pick a free launch shortcut and find Saraj's files.
+/// Settings so far: launch shortcut, screen, voice, and Saraj's files.
 /// The full settings window arrives in milestone 8.
 /// </summary>
 internal sealed partial class SettingsWindow : Window
@@ -31,6 +31,8 @@ internal sealed partial class SettingsWindow : Window
         VersionText.Text = $"Saraj {SarajApp.VersionText}";
         BuildHotkeyOptions();
         LoadScreenSettings();
+        Loaded += OnLoadedVoice;
+        Closed += OnClosedVoice;
 
         // Long content scrolls instead of running off small screens.
         MaxHeight = SystemParameters.WorkArea.Height * 0.92;

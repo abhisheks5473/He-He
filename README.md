@@ -2,7 +2,7 @@
 
 Saraj is a Windows 11 desktop agent you talk or type to. It watches your screen live and works your apps for you while you watch: clicking, typing, scrolling and switching windows. You can stop it at any moment.
 
-**Status: milestone 2 of 10 (screen capture).** Saraj runs in the tray, opens its panel with a hotkey, remembers its settings, and can capture the screen the way it will for the AI model, with apps you choose painted over. It doesn't send anything, hear you or act yet. Those arrive in milestones 3 to 5. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
+**Status: milestone 3 of 10 (voice).** Saraj runs in the tray, opens its panel with a hotkey, remembers its settings, captures the screen the way it will for the AI model (with apps you choose painted over), and listens in voice mode, showing a live waveform and stopping its own sound the moment you talk. It doesn't send anything or act yet. That arrives in milestones 4 and 5. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
 
 ## Requirements
 
@@ -26,7 +26,7 @@ A self-contained build that doesn't need .NET installed comes in milestone 10.
 - Saraj lives in the notification area as a saffron hexagon. Left-click it to open the panel. Right-click it for Settings, Send feedback and Quit.
 - **Win+Alt+Space** opens and hides the panel from any app. The panel opens at the top center of the display that has your mouse pointer.
 - Drag the panel by its edge to the left, middle or right third of the screen, and it snaps to that top corner or the center. Saraj remembers the spot.
-- **Ctrl+D**, while the panel has focus, switches between typing and voice. Voice input arrives in milestone 3.
+- **Ctrl+D**, while the panel has focus, switches between typing and voice. So do the mic button (typing mode) and the waveform (voice mode).
 - If Win+Alt+Space is already taken on your PC, Saraj tells you and lists free shortcuts. Pick one in **Settings**. Shortcuts that Windows itself uses can't be picked.
 
 ### What Saraj sees
@@ -38,9 +38,19 @@ While it's working, Saraj streams one display, at most one frame a second: the d
 - **Preview what Saraj sees** opens a live view of exactly those frames, with sizes and timings. Capture runs only while the preview is open (and, from milestone 4, while a session is active). It pauses when you lock Windows.
 - **Save this frame…** in the preview is the only way a frame reaches your disk, and only where you choose.
 
+### Voice
+
+- In voice mode Saraj listens only while the panel is open. Minimizing it, muting, ending voice or locking Windows turns the microphone off, and the Windows microphone indicator shows exactly when it's on.
+- The **mute** button (left of the waveform) closes the microphone without leaving voice mode. **Click the waveform** to end voice. Typing works in both modes, and with no microphone at all.
+- Saraj detects speech on your PC: it listens for sound well above the room's background with most of its energy in the speech band, so fans, hum and key clicks don't count. A pause of 0.7 s ends what you're saying; **Settings → Voice** makes that shorter or longer.
+- When Saraj talks (from milestone 4), starting to speak stops its voice at once. With **echo cancellation** on (the default), Windows removes Saraj's own voice from the microphone where the audio driver supports it, and Settings says whether yours does. Without it, use headphones; Saraj also raises the bar for "you're talking" while it speaks.
+- **Settings → Voice → Test talk-over** plays a quiet chime until you speak over it and shows how quickly it stopped, as measured inside Saraj (your microphone and speakers add their own delay on top).
+- Optional: a finger snap or a clap can approve a review Saraj is waiting on (from milestone 6). It's off by default and never starts anything by itself.
+- If Windows blocks the microphone (Settings → Privacy & security → Microphone), Saraj says so and links to that page.
+
 ## Your data
 
-Nothing leaves your PC in this milestone, and no API key is needed yet. When keys arrive (milestone 4), they are stored in Windows Credential Manager, never in files. Screen frames are never written to disk.
+Nothing leaves your PC in this milestone, and no API key is needed yet. When keys arrive (milestone 4), they are stored in Windows Credential Manager, never in files. Screen frames and audio are never written to disk.
 
 | What | Where |
 |---|---|
@@ -57,12 +67,14 @@ Saraj's own windows are hidden from screenshots and screen recordings, so the mo
 | `SARAJ_SHOW_IN_CAPTURE=1` | Lets screenshots see Saraj's windows, for documentation and UI checks. The model would see them too. |
 | `SARAJ_DEBUG_SAVE_FRAMES=<folder>` | The capture preview saves every frame it shows into this existing folder, for troubleshooting. The preview's title and the log warn while it's on. |
 | `SARAJ_DESKTOP_TESTS=1` | Runs the capture tests that need a real, unlocked desktop (they open test windows briefly) |
+| `SARAJ_AUDIO_TESTS=1` | Runs the speaker tests (they open the default speaker at zero volume, so nothing is heard) |
+| `SARAJ_MIC_TESTS=1` | Runs the microphone test (it listens for one second; nothing is kept) |
 
 `Saraj.exe --settings` opens the Settings window at launch, and `Saraj.exe --capture-preview` opens the capture preview.
 
 ## Tests
 
-- Unit tests: `dotnet test --solution Saraj.slnx`. Capture tests that need a real desktop are skipped unless `SARAJ_DESKTOP_TESTS=1` is set.
+- Unit tests: `dotnet test --solution Saraj.slnx`. Tests that need a real desktop, speaker or microphone are skipped unless the matching switch above is set.
 - Manual checks on a real desktop: [docs/MANUAL-TESTS.md](docs/MANUAL-TESTS.md)
 
 If the repository sits in a very deep folder, Windows may refuse to start a test program whose full path passes 260 characters ("The filename or extension is too long"). Clone to a shorter path such as `C:\src\saraj`.

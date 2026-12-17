@@ -452,11 +452,11 @@ After each milestone: run all tests, update FEATURES-CHECKLIST.md, commit with a
 
 | Package | Use | License |
 |---|---|---|
-| NAudio | WASAPI mic and playback | MIT |
+| ~~NAudio~~ | WASAPI mic and playback. *Not used (M3): Windows AudioGraph, built into Windows and also on WASAPI, does the job with no package.* | MIT |
 | FlaUI.UIA3 | UI Automation | MIT |
 | Microsoft.Windows.CsWin32 | Win32 P/Invoke generation | MIT |
-| Vortice.Direct3D11 (if needed) | Direct3D device for capture | MIT |
-| WebRtcVadSharp, or Silero VAD on ONNX Runtime | Local voice detector | MIT |
+| ~~Vortice.Direct3D11 (if needed)~~ | Direct3D device for capture. *Not needed (M2): two small interop calls do it.* | MIT |
+| ~~WebRtcVadSharp, or Silero VAD on ONNX Runtime~~ | Local voice detector. *Not used (M3): Saraj's own small detector (level above the noise floor plus a speech-band check) passes the synthetic tests. Silero stays the fallback if real-world testing shows false triggers.* | MIT |
 | Anthropic (official C# SDK) | Turn-based provider | MIT |
 | xUnit | Tests | Apache-2.0 |
 

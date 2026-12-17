@@ -1,6 +1,7 @@
 <Window x:Class="Saraj.App.SettingsUi.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:panel="clr-namespace:Saraj.App.Panel"
         x:ClassModifier="internal"
         Title="Saraj settings"
         Width="540"
@@ -76,6 +77,54 @@
 
         <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
 
+        <TextBlock Text="Voice" Style="{StaticResource Saraj.Heading}" />
+        <TextBlock Margin="0,4,0,8" Style="{StaticResource Saraj.Body}"
+                   Text="Saraj listens only while the panel is open in voice mode. Muting, minimizing or locking the PC turns the microphone off. Audio goes only to the AI provider you choose and is never saved." />
+        <TextBlock x:Name="MicPrivacyNote" Margin="0,0,0,8" Style="{StaticResource Saraj.Body}" Visibility="Collapsed" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Text="Microphone" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <ComboBox x:Name="MicPicker" Grid.Row="0" Grid.Column="1" Margin="0,2"
+                      AutomationProperties.Name="Microphone" SelectionChanged="OnMicChanged" />
+            <TextBlock Grid.Row="1" Text="Pause that ends speech" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <ComboBox x:Name="PausePicker" Grid.Row="1" Grid.Column="1" Margin="0,6,0,2"
+                      AutomationProperties.Name="Pause that ends speech" />
+        </Grid>
+        <CheckBox x:Name="EchoBox" Style="{StaticResource Saraj.Check}" Margin="0,10,0,0"
+                  Content="Use Windows echo cancellation and noise suppression (recommended)" />
+        <TextBlock x:Name="EchoNote" Margin="24,2,0,0" Style="{StaticResource Saraj.Body}" />
+        <CheckBox x:Name="SnapBox" Style="{StaticResource Saraj.Check}" Margin="0,10,0,0"
+                  Content="A finger snap or clap approves a review Saraj is waiting on" />
+        <TextBlock Margin="24,2,0,0" Style="{StaticResource Saraj.Body}"
+                   Text="Off by default. A snap never starts anything by itself." />
+
+        <WrapPanel Margin="0,12,0,0">
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="Save voice settings" Click="OnSaveVoice" />
+            <Button x:Name="MicTestButton" Style="{StaticResource Saraj.PrimaryButton}" Content="Test microphone" Margin="8,0,0,0" Click="OnMicTest" />
+            <Button x:Name="TalkOverButton" Style="{StaticResource Saraj.PrimaryButton}" Content="Test talk-over" Margin="8,0,0,0" Click="OnTalkOverTest"
+                    ToolTip="Plays a quiet chime until you speak over it" />
+        </WrapPanel>
+        <Border Margin="0,10,0,0" Padding="10,6" CornerRadius="8" Background="{StaticResource Saraj.RaisedBrush}">
+            <DockPanel>
+                <TextBlock x:Name="LevelText" DockPanel.Dock="Right" Width="120" TextAlignment="Right"
+                           Style="{StaticResource Saraj.Body}" VerticalAlignment="Center" Text="Microphone off" />
+                <panel:WaveformView x:Name="TestWave" Height="26" Muted="True"
+                                    VoiceBrush="{StaticResource Saraj.MintBrush}"
+                                    QuietBrush="{StaticResource Saraj.TextDimBrush}"
+                                    AutomationProperties.Name="Microphone level" />
+            </DockPanel>
+        </Border>
+        <TextBlock x:Name="VoiceNote" Margin="0,8,0,0" Style="{StaticResource Saraj.Body}" />
+
+        <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
+
         <TextBlock Text="Saraj's files" Style="{StaticResource Saraj.Heading}" />
         <TextBlock x:Name="FolderText" Margin="0,4,0,0" Style="{StaticResource Saraj.Body}" />
         <Button Margin="0,10,0,0"
@@ -87,7 +136,7 @@
         <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
 
         <TextBlock Style="{StaticResource Saraj.Body}"
-                   Text="More settings arrive in milestone 8: custom instructions, action and model speed, keep focus, memory, and a full shortcut editor." />
+                   Text="More settings arrive in milestone 8: custom instructions, action and model speed, keep focus, memory, text-only replies, and a full shortcut editor." />
         <TextBlock x:Name="VersionText" Margin="0,10,0,0" Style="{StaticResource Saraj.Body}" />
     </StackPanel>
     </ScrollViewer>

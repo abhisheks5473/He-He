@@ -1,6 +1,6 @@
 # Saraj feature checklist
 
-*Last updated: 2026-12-17, after milestone 2 (screen capture).*
+*Last updated: 2026-12-17, after milestone 3 (voice).*
 
 One box per feature. IDs match [PLAN.md](PLAN.md) section 3, where each feature's Windows implementation is described. Each line ends with its milestone (M) and the expected outcome:
 
@@ -17,11 +17,13 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] C2 Walk-me-through (teach) mode and do-it mode · M7 · Full
 - [ ] C3 Starts step one before you finish explaining · M3–4 · Partial
 - [ ] C4 Voice and typing in one session; Ctrl+D toggle while the panel has focus · M3 · Full
+  - *M3: Ctrl+D, the mic button and the waveform switch modes, and the text box stays live in voice mode. Built; waiting on manual tests 3.2, 3.5 and 3.7 (they need a real voice).*
   - *M1: Ctrl+D toggle and the saved mode work. Voice input arrives in M3.*
 - [ ] C5 Change direction mid-task; type follow-ups after starting by voice · M4 · Full
 - [ ] C6 Refer to what's on screen ("this document", "the selected chart") · M5 · Full
 - [ ] C7 Works in unfamiliar software, reads manuals, fixes its own mistakes · M4 · Full (model-dependent)
 - [ ] C8 Reacts to non-speech sounds (opt-in snap/clap, only to approve a pending review) · M3 · Partial
+  - *M3: opt-in detector (Settings → Voice), off by default. It looks for a sudden, bright sound louder than -30 dBFS, 18 dB above the last 150 ms, that falls 12 dB within 100 ms. Unit tests on synthetic signals: a snap is heard once at the right moment, two snaps 600 ms apart count twice, and quiet ticks, tones, steady hiss and speech never count. Approving a review comes with reviews in M6. Waiting on manual test 3.14 with real snaps and claps.*
 - [ ] C9 Memory, with Reset · M8 · Full
 - [ ] C10 Opens a separate text chat or a configured coding-agent command · M8 · Adapted
 - [ ] C11 Drives apps not built for voice; Saraj's own UI is keyboard- and screen-reader-friendly · all · Full
@@ -39,6 +41,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] H1 Continuous screen capture; up to 1 frame/second to the model from the focus display; other displays on request · M2 · Partial
   - *M2: capture runs on Windows.Graphics.Capture. It streams the display with the active window (or a pinned one) at up to 1 frame a second, never closer than the interval, as 1280 px JPEGs, and skips unchanged frames. Measured on this PC (2560×1600 display at 150% scaling, 1280×800 frames of about 80 KB): copy 20–40 ms, mask 13–24 ms, encode 18–27 ms. With apps hidden, each frame also waits 55–80 ms for a picture newer than the window positions (see V6). Sending frames to the model, and other displays on request, come with M4.*
 - [ ] H2 Voice sent to the model as raw audio · M3–4 · Full
+  - *M3: microphone audio is converted to 16 kHz mono 16-bit PCM, the live provider's input format, and handed on as raw audio with no transcription step. Unit tests cover the converter: speech-band tones keep their level, content 16 kHz can't hold is filtered out (no 4 kHz alias from a 12 kHz tone), and chunked input matches one-shot. Sending it is M4.*
 - [ ] H3 Streaming pipeline with no screenshot round-trips in live mode · M2–4 · Full
   - *M2: the capture side streams on its own; no screenshot is taken per step. The network side comes in M4.*
 - [ ] H4 Default and Fastest use the same model with different settings · M8 · Adapted
@@ -52,7 +55,9 @@ A box is ticked only when the feature works and its tests pass. When a feature e
   - *M1: built. Automated checks pass (opens top center, hotkey toggles it, the X hides it, snap maths unit-tested). Waiting on the drag-to-corner check in MANUAL-TESTS 1.5, which needs a real mouse.*
 - [ ] I5 Activity indicator in Saraj's own design (hexagon badge and edge glow) · M7 · Full
 - [ ] I6 Click the mic to talk; click the waveform to end the voice connection · M3 · Full
+  - *M3: built. The mic button starts voice, the live waveform ends it; both work from the keyboard and are named for screen readers. Waiting on manual tests 3.2 and 3.7.*
 - [ ] I7 Mute from the mic icon in the expanded text field · M3 · Full
+  - *M3: built. The mute button beside the waveform closes the microphone itself, so the Windows microphone indicator goes off too. Waiting on manual test 3.6.*
 - [ ] I8 Setup demo with pause, step and replay on the arrow keys; never uses screen or mic · M8 · Full
 - [ ] I9 Reminders during long sessions · M9 · Full
 - [ ] I10 Tray right-click menu: Send Feedback, Settings, Quit · M1 · Adapted
@@ -79,6 +84,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 ## Staying in control
 - [ ] K1 Your mouse or keyboard input pauses Saraj at once; it may resume after you've been idle · M6 · Full
 - [ ] K2 Talking over Saraj interrupts it · M3, M6 · Full
+  - *M3: when 60 ms of your voice is heard, the reply audio waiting to play is dropped and the speaker stops. Automated: a speaker test at zero volume shows the stop takes under 50 ms and drops what was queued; detector tests show speech is picked up 60 ms after it starts, while a quiet echo of Saraj's own voice is ignored and louder speech over it still counts. The end-to-end delay needs a real voice: Settings → Voice → Test talk-over measures it (manual test 3.12), and it goes in the README. Pausing actions on talk-over comes in M6.*
 - [ ] K3 Stop cancels the task and keeps Saraj open · M6 · Full
 - [ ] K4 Esc twice within 1 second stops it · M6 · Full
 - [ ] K5 The launch hotkey stops the session · M6 · Full
@@ -99,9 +105,11 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 ## Privacy
 - [ ] V1 Frames and audio never written to disk; data goes only to your chosen provider · M2–4 · Partial (training use depends on the provider's terms)
   - *M2: frames stay in memory. The only ways one reaches disk are the preview's Save this frame button and the SARAJ_DEBUG_SAVE_FRAMES developer switch, which warns on screen and in the log.*
+  - *M3: audio stays in memory too. Nothing records it to disk, including the Settings tests, and the logs hold no transcripts. Checked by manual test 3.20.*
 - [ ] V2 Flagged events logged locally only, 30 days by default, clearable · M6, M8 · Adapted
 - [ ] V3 Sees and hears only while active; pauses on mute, pause and screen lock · M2–3 · Full
   - *M2: capture runs only while the preview is open, stops on Pause and on screen lock, and releases the display while paused. Microphone in M3; tying capture to the session in M4.*
+  - *M3: the microphone is open only while the panel is showing in voice mode and Windows is unlocked. Mute, minimizing, ending voice and locking close it, so the Windows microphone indicator goes off. Waiting on manual tests 3.6–3.9.*
 - [ ] V4 Chats opened elsewhere follow those apps' own settings · M8 · Full
 - [x] V5 Runs as a standard user; no admin rights needed · M1 · Full
 - [x] V6 *(Improvement)* Block chosen apps or windows from capture · M2 · Full
@@ -116,6 +124,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] R2 Setup checks for capture, input (with the admin-app warning) and microphone privacy · M8 · Adapted
 - [ ] R3 Drag-into-permission-list step · — · N/A
 - [ ] R4 Typing works with no microphone · M3 · Full
+  - *M3: typing mode never opens the microphone. In voice mode, a missing or blocked microphone shows a message (with a link to Windows' microphone privacy page when blocked) and typing keeps working. Waiting on manual tests 3.18–3.19.*
 - [ ] R5 Diagnostics page: key test, hotkey test, mic test, capture test, version · M8 · Adapted
   - *M2: the capture test exists as the capture preview (Settings → Preview what Saraj sees). The full diagnostics page comes in M8.*
 
