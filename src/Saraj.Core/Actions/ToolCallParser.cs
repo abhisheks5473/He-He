@@ -36,6 +36,11 @@ public static class ToolCallParser
     public static AgentAction Parse(ToolCall call, CoordinateMapper? mapper)
     {
         ArgumentNullException.ThrowIfNull(call);
+        if (call.Toolset != ComputerToolset && Overlay.OverlayTools.IsOverlayTool(call.Name))
+        {
+            return Overlay.OverlayTools.Parse(call.Name, call.Arguments, mapper) with { Tool = call.Name };
+        }
+
         var args = new Args(call.Arguments, mapper);
         var action = call.Toolset == ComputerToolset ? ParseComputerMember(call.Name, args) : ParseSaraj(call.Name, args);
         return action with { Tool = call.Name };

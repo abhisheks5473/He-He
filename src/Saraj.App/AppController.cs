@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using Saraj.App.Agent;
 using Saraj.App.Diagnostics;
+using Saraj.App.Overlay;
 using Saraj.App.Panel;
 using Saraj.App.SettingsUi;
 using Saraj.App.Tray;
@@ -14,6 +15,7 @@ using Saraj.Core.Audio;
 using Saraj.Core.Capture;
 using Saraj.Core.Hotkeys;
 using Saraj.Core.Logging;
+using Saraj.Core.Overlay;
 using Saraj.Core.Settings;
 using Saraj.Platform.Audio;
 using Saraj.Platform.Hotkeys;
@@ -36,6 +38,8 @@ internal sealed class AppController : IDisposable
     private readonly SessionWatcher session = new();
     private readonly VoiceEngine voice;
     private readonly ConversationController conversation;
+    private readonly OverlayBoard overlayBoard = new();
+    private readonly OverlayHost overlay;
     private SettingsWindow? settingsWindow;
     private CapturePreviewWindow? previewWindow;
 
@@ -47,7 +51,13 @@ internal sealed class AppController : IDisposable
 
         ForegroundTracker.Start(); // remembers the app you were in when you click into Saraj's panel
         voice = new VoiceEngine(settings.Voice);
-        conversation = new ConversationController(() => settings, voice, session, () => panel?.WantsVoice ?? false);
+        overlay = new OverlayHost(overlayBoard, Application.Current.Dispatcher);
+        conversation = new ConversationController(() => settings, voice, session, () => panel?.WantsVoice ?? false, overlayBoard);
+        conversation.BadgeChanged += (_, state) => overlay.SetActivity(state);
+        if (DevFlags.PreviewOverlay)
+        {
+            DrawSampleOverlay();
+        }
         panel = new PanelWindow(settings, SaveSettings, voice, conversation, ShowSettings)
         {
             Icon = IconFactory.CreateImageSource(32),
@@ -122,6 +132,33 @@ internal sealed class AppController : IDisposable
 
         // Tools are set when a session starts, so start afresh.
         await conversation.RestartAsync();
+    }
+
+    /// <summary>One of each drawing on the main display (developer switch SARAJ_PREVIEW_OVERLAY=1).</summary>
+    private void DrawSampleOverlay()
+    {
+        Log.Warn($"{DevFlags.PreviewOverlayVariable}=1: drawing sample overlay items.");
+        var main = Saraj.Platform.Display.Displays.All().First(d => d.IsPrimary);
+        var map = new CoordinateMapper(new Saraj.Core.Capture.FrameGeometry(main.Bounds, 1000, 1000), CoordinateSpace.Grid1000);
+        (string Tool, string Args)[] samples =
+        [
+            ("point_to", """{"x": 120, "y": 150, "label": "Dark mode"}"""),
+            ("draw_circle", """{"x": 300, "y": 150, "radius": 30}"""),
+            ("draw_box", """{"x0": 380, "y0": 100, "x1": 560, "y1": 200, "color": "mint"}"""),
+            ("draw_arrow", """{"from_x": 40, "from_y": 420, "to_x": 160, "to_y": 330}"""),
+            ("draw_path", """{"points": "60,250 90,230 120,262 150,238 180,255", "color": "pink"}"""),
+            ("add_note", """{"x": 220, "y": 300, "text": "Click Save when you're done"}"""),
+            ("show_panel", """{"x": 380, "y": 260, "width": 190, "title": "Three steps", "text": "- Open Settings\n- Choose Personalisation\n- Pick Dark"}"""),
+            ("draw_diagram", """{"x": 40, "y": 470, "steps": "Start; Check the form; Done", "direction": "right"}"""),
+        ];
+        foreach (var (tool, args) in samples)
+        {
+            var action = ToolCallParser.Parse(new Saraj.Core.Agent.ToolCall("sample", tool, System.Text.Json.JsonDocument.Parse(args).RootElement.Clone()), map);
+            if (action is DrawAction draw)
+            {
+                overlayBoard.Add(draw.Item);
+            }
+        }
     }
 
     /// <summary>A Settings voice test ended: keep the microphone on only if the panel is listening.</summary>
@@ -207,6 +244,7 @@ internal sealed class AppController : IDisposable
     public void Dispose()
     {
         ForegroundTracker.Stop();
+        overlay.Dispose();
         hotkey.Dispose();
         tray.Dispose();
         settingsWindow?.Close();

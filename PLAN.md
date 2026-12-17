@@ -153,6 +153,7 @@ The turn-based provider uses Claude's fixed toolset for screen and input, plus S
 - Restyle any text item: text color, background color, size. Clear one, clear all, or click X.
 - **Saraj's own look:** deep indigo `#1E1B3A`, saffron `#FF9F1C`, mint `#2EC4B6`. The activity indicator is a small **saffron hexagon badge** on the top screen edge with a thin edge glow. It shows listening (mint), thinking (pulsing saffron) or acting (solid saffron with a pointer trail). It isn't an orb and doesn't use the reference colors. The app icon is a new hexagon with a pointer and a sound wave.
 - **Teach mode** (walk me through it) turns off the input tools locally. The model can only point and annotate, and you do the clicking.
+- *M7, as built:* WPF windows per display (transparent, click-through, no-activate, excluded from capture), with drawings in physical pixels and text sized for each display's scaling. The X buttons are tiny no-activate windows. The badge sits at three quarters of the way along the top edge, so it doesn't sit under the panel. Pointing and drawing tools are offered even with actions off. Saraj's own hit-testing looks through its click-through windows. Teach mode is set by the model through `set_mode` when you ask for it.
 
 ---
 

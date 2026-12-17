@@ -3,6 +3,7 @@ using Saraj.Core.Actions;
 using Saraj.Core.Agent;
 using Saraj.Core.Capture;
 using Saraj.Core.Logging;
+using Saraj.Core.Overlay;
 using Saraj.Core.Safety;
 using Saraj.Core.Settings;
 using Saraj.Platform.Capture;
@@ -29,12 +30,15 @@ internal sealed class ActionRunner : IDisposable
     private CancellationTokenSource pauseNow = new();
     private FrameGeometry? frame;
     private string? stopReason;
+    private readonly OverlayBoard board;
+    private volatile bool teach;
 
     /// <param name="secondCheck">The optional tier-2 check, or null when it's off or there's no Anthropic key.</param>
     /// <param name="recentWords">What you said and typed lately, for the second check.</param>
-    public ActionRunner(Func<SarajSettings> settings, ScreenStreamer streamer, System.Diagnostics.Stopwatch clock, Func<ISecondCheck?> secondCheck, Func<string> recentWords)
+    public ActionRunner(Func<SarajSettings> settings, ScreenStreamer streamer, System.Diagnostics.Stopwatch clock, Func<ISecondCheck?> secondCheck, Func<string> recentWords, OverlayBoard board)
     {
         this.settings = settings;
+        this.board = board;
         this.streamer = streamer;
         this.clock = clock;
         desktop = new WindowsDesktop(streamer);
@@ -49,8 +53,12 @@ internal sealed class ActionRunner : IDisposable
             () => BlockList.From(settings().Capture),
             new SecondCheckGate(Reviews, secondCheck, recentWords),
             deletes,
-            () => clock.Elapsed);
+            () => clock.Elapsed,
+            () => teach);
     }
+
+    /// <summary>Teach mode: Saraj points and explains, you click. Set by the model (set_mode) when you ask.</summary>
+    public bool Teach => teach;
 
     /// <summary>How long you must leave the mouse and keyboard alone before Saraj resumes by itself (when that's on).</summary>
     public static readonly TimeSpan AutoResumeAfter = TimeSpan.FromSeconds(3);
@@ -194,11 +202,6 @@ internal sealed class ActionRunner : IDisposable
 
     private async Task<ActionResult> RunAsync(ToolCall call, CoordinateSpace space)
     {
-        if (!Enabled)
-        {
-            return ActionResult.Failed("Actions are turned off in Saraj's settings. Tell the user they can turn them on in Settings → Actions.");
-        }
-
         var mapper = frame is { } f ? new CoordinateMapper(f, space) : null;
         AgentAction action;
         try
@@ -209,6 +212,16 @@ internal sealed class ActionRunner : IDisposable
         {
             Log.Info($"Tool call {call.Name} refused: {ex.Message}");
             return ActionResult.Failed(ex.Message);
+        }
+
+        if (Draw(action) is { } drawn)
+        {
+            return drawn;
+        }
+
+        if (!Enabled && ActionExecutor.IsInput(action))
+        {
+            return ActionResult.Failed("Actions are turned off in Saraj's settings, so you can look, point and draw but not click or type. Tell the user they can turn actions on in Settings → Actions, or guide them with point_to.");
         }
 
         var stop = stopAll.Token;
@@ -267,6 +280,32 @@ internal sealed class ActionRunner : IDisposable
         finally
         {
             running.TryRemove(call.Id, out _);
+        }
+    }
+
+    /// <summary>Drawing, restyling, clearing and switching modes need no input, so they run at once (even when paused).</summary>
+    private ActionResult? Draw(AgentAction action)
+    {
+        switch (action)
+        {
+            case DrawAction draw:
+                var id = board.Add(draw.Item);
+                Log.Info($"Drew {id} ({draw.Item.Kind}).");
+                return ActionResult.Done($"Drew {id} ({draw.Item.Kind}). Clear it with clear_drawing when it's done its job; the user can also close it with its X.");
+            case RestyleAction restyle:
+                return board.Restyle(restyle) ? ActionResult.Done($"Restyled {restyle.Id}.") : ActionResult.Failed($"There's no drawing {restyle.Id} on screen.");
+            case ClearAction { Id: null }:
+                var count = board.Clear();
+                return ActionResult.Done(count == 0 ? "There were no drawings." : $"Cleared {count} drawing{(count == 1 ? "" : "s")}.");
+            case ClearAction clear:
+                return board.Remove(clear.Id!) ? ActionResult.Done($"Cleared {clear.Id}.") : ActionResult.Done($"{clear.Id} was already gone (the user may have closed it).");
+            case SetModeAction mode:
+                teach = mode.Teach;
+                Log.Info(mode.Teach ? "Teach mode on." : "Do mode on.");
+                Activity?.Invoke(this, (mode.Teach ? "Teach mode: Saraj points and explains; you do the clicking." : "Saraj can act again (do mode).", false));
+                return ActionResult.Done(mode.Teach ? "Teach mode is on: point and explain; the user clicks." : "Do mode is on: you may act again.");
+            default:
+                return null;
         }
     }
 

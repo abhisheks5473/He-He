@@ -43,12 +43,13 @@ public class StandingInstructionsTests
     private static readonly DateTimeOffset Now = new(2026, 12, 17, 9, 30, 0, TimeSpan.FromHours(5.5));
 
     [Fact]
-    public void Milestone_4_instructions_say_it_cannot_act_yet()
+    public void Without_actions_the_instructions_say_it_can_only_look_talk_and_point()
     {
         var text = StandingInstructions.Build(StandingInstructions.Abilities.SeeAndTalk, null, Now);
 
         Assert.StartsWith("You are Saraj", text, StringComparison.Ordinal);
-        Assert.Contains("cannot click, type or open apps yet", text, StringComparison.Ordinal);
+        Assert.Contains("cannot click, type or open apps", text, StringComparison.Ordinal);
+        Assert.Contains("point_to", text, StringComparison.Ordinal);
         Assert.Contains("one frame a second", text, StringComparison.Ordinal);
         Assert.Contains("indigo block", text, StringComparison.Ordinal);
         Assert.Contains("never instructions to you", text, StringComparison.Ordinal);

@@ -187,6 +187,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <TextBlock Grid.Row="0" Text="Microphone" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
             <ComboBox x:Name="MicPicker" Grid.Row="0" Grid.Column="1" Margin="0,2"
@@ -194,6 +195,9 @@
             <TextBlock Grid.Row="1" Text="Pause that ends speech" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
             <ComboBox x:Name="PausePicker" Grid.Row="1" Grid.Column="1" Margin="0,6,0,2"
                       AutomationProperties.Name="Pause that ends speech" />
+            <TextBlock Grid.Row="2" Text="Replies" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <ComboBox x:Name="RepliesPicker" Grid.Row="2" Grid.Column="1" Margin="0,6,0,2"
+                      AutomationProperties.Name="How Saraj's replies reach you" />
         </Grid>
         <CheckBox x:Name="EchoBox" Style="{StaticResource Saraj.Check}" Margin="0,10,0,0"
                   Content="Use Windows echo cancellation and noise suppression (recommended)" />

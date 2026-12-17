@@ -1,6 +1,6 @@
 # Saraj feature checklist
 
-*Last updated: 2026-12-18, after milestone 6 (control and safety).*
+*Last updated: 2026-12-18, after milestone 7 (overlay).*
 
 One box per feature. IDs match [PLAN.md](PLAN.md) section 3, where each feature's Windows implementation is described. Each line ends with its milestone (M) and the expected outcome:
 
@@ -17,6 +17,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
   - *M5: the "acts" half is built. With **Settings → Actions** on, both providers can click, double-click, drag, scroll, type, paste, press shortcuts, open Start menu apps, search Windows, switch virtual desktops and displays, and use UI Automation controls, with pointer moves animated so you can follow them. Off by default until review pauses and Stop arrive in M6. Waiting on manual tests 5.x, which need your key.*
   - *M4: the "looks" half is built: by voice or typing, Saraj answers questions about the live screen. Clicking, typing and switching apps come in M5. Waiting on manual tests 4.5–4.6, which need your own key.*
 - [ ] C2 Walk-me-through (teach) mode and do-it mode · M7 · Full
+  - *M7: teach mode is switched by the model when you ask ("show me how" or "do it for me"). In teach mode the executor refuses every input action, so Saraj can only point, draw and explain while you click. Unit-tested; waiting on manual test 7.8.*
 - [ ] C3 Starts step one before you finish explaining · M3–4 · Partial
 - [ ] C4 Voice and typing in one session; Ctrl+D toggle while the panel has focus · M3 · Full
   - *M4: one live session carries both. Typed text goes into the same session as your voice, so either can follow up on the other. Waiting on manual test 4.8.*
@@ -36,13 +37,20 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 
 ## Overlay and teaching
 - [ ] O1 Draws text, circles, arrows, freehand drawings and notes · M7 · Full
+  - *M7: built: `draw_circle`, `draw_box` (highlight), `draw_arrow`, `draw_path` (freehand), `add_note` and `show_text`, on a click-through overlay per display. Checked on screen with the sample overlay (developer switch), and the parsing and placement are unit-tested. Waiting on manual test 7.2.*
 - [ ] O2 Points to a control when asked where it is; operates it when asked to · M7 · Full
+  - *M7: `point_to` draws a pulsing ring, an arrow and a label at a control the model found in the frame or with `ui_snapshot`; clicking it is the ordinary click tool. Pointing works even with actions off. Waiting on manual test 7.1 ("Where is dark mode?" then "turn it on").*
 - [ ] O3 Custom panels anywhere on screen · M7 · Full
+  - *M7: `show_panel` places a titled panel with text and bullets anywhere, at a width the model chooses, kept on screen. Waiting on manual test 7.3.*
 - [ ] O4 Answers as floating text; "text replies" option mutes speech · M7 · Partial
   - *M4: answers show as text in the panel under your words (the model's own transcript of its speech). Floating text and the text-only option come in M7.*
+  - *M7: **Settings → Voice → Replies**: Spoken (default), Spoken and floating text, or Floating text only. The text-only option doesn't play the voice, but the live model still produces it (audio-only models), so it still costs the same. Waiting on manual test 7.6.*
 - [ ] O5 Restyle text color, background color and size · M7 · Full
+  - *M7: `restyle` changes a drawing's text colour, background, size or line colour by id; colours by name or #RRGGBB. Unit-tested; waiting on manual test 7.4.*
 - [ ] O6 Sketches simple diagrams and flowcharts · M7 · Full
+  - *M7: `draw_diagram` takes labels and links ("1>2, 2>3") and lays them out in layers, top to bottom or left to right. Branches sit side by side and loops are drawn without breaking the layers. The layout is unit-tested for no overlaps and lines that meet box edges. Waiting on manual test 7.5.*
 - [ ] O7 Clear any drawing by asking, or with the X at its top-left corner · M7 · Full
+  - *M7: every drawing has an X (a tiny clickable window, since the overlay itself lets clicks through), and `clear_drawing` removes one or all. The drawing limit is 40, oldest first. Waiting on manual test 7.7.*
 
 ## How it works
 - [ ] H1 Continuous screen capture; up to 1 frame/second to the model from the focus display; other displays on request · M2 · Partial
@@ -65,6 +73,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] I4 Panel opens top center, drags/snaps to either top corner, minimizes with the hotkey or a hover X · M1 · Full
   - *M1: built. Automated checks pass (opens top center, hotkey toggles it, the X hides it, snap maths unit-tested). Waiting on the drag-to-corner check in MANUAL-TESTS 1.5, which needs a real mouse.*
 - [ ] I5 Activity indicator in Saraj's own design (hexagon badge and edge glow) · M7 · Full
+  - *M7: a small hexagon badge on the top edge of the display you're working on: mint while listening, pulsing saffron while thinking, solid saffron while acting (with a saffron glow around the display), grey when paused. Waiting on manual test 7.9.*
 - [ ] I6 Click the mic to talk; click the waveform to end the voice connection · M3 · Full
   - *M3: built. The mic button starts voice, the live waveform ends it; both work from the keyboard and are named for screen readers. Waiting on manual tests 3.2 and 3.7.*
 - [ ] I7 Mute from the mic icon in the expanded text field · M3 · Full
@@ -114,6 +123,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
   - *M6: when paused, Continue in the panel, Enter in an empty text box, or saying "continue" resumes. Text you typed while paused stays in the box; pressing Enter sends it as a new instruction and resumes. Waiting on manual test 6.2.*
 - [ ] K7 Review pause before send, delete, buy or post; approve by click, Enter or "yes" · M6 · Full
   - *M6: built. The rules send these to a review card in the panel, and the executor never runs a reviewed action without a yes: controls named like Send, Post, Reply, Buy, Pay, Checkout, Delete, Remove, Empty, Discard or Uninstall (by click or UI Automation), Yes in a delete dialog, Shift+Delete, Ctrl+Enter or Enter in mail and chat apps (and mail or chat sites by tab title), typing or Enter in terminals and the Run box, and opening terminals, PowerShell or the registry editor. Approve: the button, Enter, or a spoken yes. Cancel: the button, Esc, or a spoken no. Saraj waits as long as you need (decision D6); stopping counts as no. Every rule row is unit-tested. Waiting on manual tests 6.8–6.12.*
+  - *M7 fix: in M6 the name of the control under a click wasn't read on the real desktop (only the test fakes supplied it), so a click on a Send button wasn't reviewed. Now UI Automation reads the control under the point, the focused control for keys, and the snapshot control for `ui_invoke`. A desktop test checks it against a real button.*
 - [ ] K8 Bulk deletes slowed, then blocked · M6 · Full
   - *M6: deletes (Delete-named controls, Shift+Delete, and Delete on files in File Explorer) are counted. After 3 in a minute, each needs approval; after 10 in a session, deleting is blocked until the session ends, and the panel says so. Declined deletes don't count. Unit-tested; waiting on manual test 6.13.*
 - [ ] K9 Kill switches for screen and input; microphone privacy toggle · M6, M8 · Adapted
@@ -154,6 +164,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] V7 *(Improvement)* Local action log with viewer and Clear · M8 · Full
 - [x] V8 Saraj's own windows hidden from capture · M2 · Full
   - *M2: the panel, Settings and capture preview are excluded from capture; checked in real captured frames (the preview never shows itself or the panel). Every new window goes through the same guard, and the overlay is re-checked in M7.*
+  - *M7: the overlay, its X buttons and the badge go through the same guard, so the model never sees its own drawings and they never cover a hidden app's mask. A test checks that Saraj's click-through overlay is never taken as the target of a click.*
 - [x] V9 API keys stored in Windows Credential Manager, never in files or URLs · M4 · Full
   - *M4: keys are saved as generic credentials for your Windows account and read only when connecting. A test saves, overwrites, reads and deletes a throwaway credential, and checks that blank and oversized keys are refused. The Gemini key goes in a header (tests check it never appears in a URL) and is traded for a single-use token where Google offers one. The Claude client ignores `ANTHROPIC_*` environment variables (tested). Settings shows only whether a key is saved.*
 

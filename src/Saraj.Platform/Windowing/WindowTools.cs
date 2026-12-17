@@ -27,6 +27,40 @@ public static class WindowTools
             0,
             NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
 
+    /// <summary>Places and sizes a window in physical pixels without activating it or changing its z-order.</summary>
+    public static void SetBounds(IntPtr hwnd, PixelRect bounds) =>
+        NativeMethods.SetWindowPos(
+            hwnd,
+            IntPtr.Zero,
+            bounds.Left,
+            bounds.Top,
+            bounds.Width,
+            bounds.Height,
+            NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
+
+    /// <summary>
+    /// Makes a window an overlay: never activated by clicks or shown in Alt+Tab, and, when <paramref name="clickThrough"/>
+    /// is set, invisible to the mouse so clicks land on whatever is underneath.
+    /// </summary>
+    public static void MakeOverlay(IntPtr hwnd, bool clickThrough)
+    {
+        var style = (long)NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE);
+        style |= NativeMethods.WS_EX_TOOLWINDOW | NativeMethods.WS_EX_NOACTIVATE;
+        if (clickThrough)
+        {
+            style |= NativeMethods.WS_EX_TRANSPARENT | NativeMethods.WS_EX_LAYERED;
+        }
+
+        NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE, new IntPtr(style));
+    }
+
+    /// <summary>True for a window that lets clicks through (Saraj's overlay).</summary>
+    public static bool IsClickThrough(IntPtr hwnd)
+    {
+        var style = (long)NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE);
+        return (style & NativeMethods.WS_EX_TRANSPARENT) != 0 && (style & NativeMethods.WS_EX_LAYERED) != 0;
+    }
+
     public static bool BringToFront(IntPtr hwnd) => NativeMethods.SetForegroundWindow(hwnd);
 
     /// <summary>Gives a standard window a dark title bar to match Saraj's dark theme.</summary>

@@ -113,10 +113,46 @@ public sealed class UiAutomation : IDisposable
     }
 
     /// <summary>Whether the focused control is a password field, quickly (false if UI Automation doesn't answer).</summary>
-    public bool FocusedIsPassword()
+    public bool FocusedIsPassword() => Focused().IsPassword;
+
+    /// <summary>The focused control's name, role and password flag, quickly (empty if UI Automation doesn't answer in a second).</summary>
+    public (string? Name, string? Role, bool IsPassword) Focused() => Within(() =>
     {
-        var work = Task.Run(() => Safe(() => automation.FocusedElement()?.Properties.IsPassword.ValueOrDefault ?? false, false));
-        return work.Wait(TimeSpan.FromSeconds(1)) && work.Result;
+        var focused = automation.FocusedElement();
+        return focused is null
+            ? (null, null, false)
+            : (Safe(() => focused.Name, null), Role(Safe(() => focused.ControlType, ControlType.Unknown)), Safe(() => focused.Properties.IsPassword.ValueOrDefault, false));
+    });
+
+    /// <summary>The name and role of the control under a screen point (the one a click there would press).</summary>
+    public string? NameAt(Saraj.Core.Actions.ScreenPoint point, out string? role)
+    {
+        var (name, found) = Within(() =>
+        {
+            var element = automation.FromPoint(new System.Drawing.Point(point.X, point.Y));
+            return element is null ? (null, null) : (Safe(() => element.Name, null), Role(Safe(() => element.ControlType, ControlType.Unknown)));
+        });
+        role = found;
+        return name;
+    }
+
+    /// <summary>The name and role of a control from the last snapshot.</summary>
+    public (string? Name, string? Role) Describe(string id)
+    {
+        AutomationElement? element;
+        lock (gate)
+        {
+            element = lastSnapshot.TryGetValue(id, out var entry) ? entry.Element : null;
+        }
+
+        return element is null ? (null, null) : Within(() => (Safe(() => element.Name, null), Role(Safe(() => element.ControlType, ControlType.Unknown))));
+    }
+
+    /// <summary>Runs a quick UI Automation read with a one-second limit; the default value if it doesn't finish.</summary>
+    private static T? Within<T>(Func<T> read)
+    {
+        var work = Task.Run(() => Safe(read, default));
+        return work.Wait(TimeSpan.FromSeconds(1)) ? work.Result : default;
     }
 
     public void Dispose() => automation.Dispose();

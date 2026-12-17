@@ -41,6 +41,12 @@ internal sealed partial class SettingsWindow
         PausePicker.SelectedItem = PausePicker.Items.OfType<ComboBoxItem>().First(i => (int)i.Tag == voice.EndOfSpeechMs);
         EchoBox.IsChecked = voice.EchoCancellation;
         SnapBox.IsChecked = voice.SnapToApprove;
+        foreach (var (style, label) in new[] { (ReplyStyle.Spoken, "Spoken (default)"), (ReplyStyle.SpokenAndText, "Spoken, and shown as floating text"), (ReplyStyle.TextOnly, "Floating text only (no voice)") })
+        {
+            RepliesPicker.Items.Add(new ComboBoxItem { Content = label, Tag = style });
+        }
+
+        RepliesPicker.SelectedItem = RepliesPicker.Items.OfType<ComboBoxItem>().First(i => (ReplyStyle)i.Tag == voice.Replies);
 
         Voice.Level += OnTestLevel;
         Voice.StateChanged += OnVoiceStateChanged;
@@ -113,6 +119,7 @@ internal sealed partial class SettingsWindow
             EndOfSpeechMs = (int)((ComboBoxItem)PausePicker.SelectedItem).Tag,
             EchoCancellation = EchoBox.IsChecked == true,
             SnapToApprove = SnapBox.IsChecked == true,
+            Replies = RepliesPicker.SelectedItem is ComboBoxItem { Tag: ReplyStyle replies } ? replies : ReplyStyle.Spoken,
         };
 
         try

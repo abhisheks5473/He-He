@@ -26,7 +26,14 @@ public sealed class WindowsDesktop : IDesktopServices, IDisposable
     {
         var hit = NativeMethods.WindowFromPoint(new POINT { X = point.X, Y = point.Y });
         var root = hit == IntPtr.Zero ? IntPtr.Zero : NativeMethods.GetAncestor(hit, NativeMethods.GA_ROOT);
-        return Describe(root, password: false);
+        if (root != IntPtr.Zero && ForegroundTracker.IsOwn(root) && WindowTools.IsClickThrough(root))
+        {
+            // Saraj's own drawings let clicks through; look at the window underneath instead.
+            root = WindowList.Snapshot()
+                .FirstOrDefault(w => w.Bounds.Contains(point.X, point.Y) && !(WindowList.IsOwnWindow(w) && WindowTools.IsClickThrough(w.Handle)))?.Handle ?? IntPtr.Zero;
+        }
+
+        return Describe(root, password: false) with { ControlName = automation.NameAt(point, out var role), ControlRole = role };
     }
 
     public TargetInfo FocusForKeys()
@@ -57,7 +64,8 @@ public sealed class WindowsDesktop : IDesktopServices, IDisposable
             Thread.Sleep(60);
         }
 
-        return Describe(foreground, password: automation.FocusedIsPassword());
+        var focused = automation.Focused();
+        return Describe(foreground, focused.IsPassword) with { ControlName = focused.Name, ControlRole = focused.Role };
     }
 
     public TargetInfo ElementTarget(string elementId)
@@ -68,7 +76,8 @@ public sealed class WindowsDesktop : IDesktopServices, IDisposable
             throw new DesktopActionException($"There's no control {elementId} in the latest ui_snapshot. Take a new snapshot.");
         }
 
-        return Describe(window, automation.IsPassword(elementId));
+        var (name, role) = automation.Describe(elementId);
+        return Describe(window, automation.IsPassword(elementId)) with { ControlName = name, ControlRole = role };
     }
 
     public async Task<IAsyncDisposable> PutOnClipboardAsync(string text, CancellationToken cancellationToken) =>

@@ -1,14 +1,17 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Net.Http;
+using Saraj.App.Overlay;
 using Saraj.Core.Actions;
 using Saraj.Core.Agent;
 using Saraj.Core.Audio;
 using Saraj.Core.Logging;
+using Saraj.Core.Overlay;
 using Saraj.Core.Safety;
 using Saraj.Core.Settings;
 using Saraj.Platform.Audio;
 using Saraj.Platform.Capture;
+using Saraj.Platform.Display;
 using Saraj.Platform.Input;
 using Saraj.Platform.Security;
 using Saraj.Platform.Session;
@@ -80,6 +83,10 @@ internal sealed class ConversationController : IAsyncDisposable
     private InputHooks? hooks;
     private int reviewTextStart;
     private int controlTextStart;
+    private readonly OverlayBoard board;
+    private readonly Timer answerTimer;
+    private BadgeState badge;
+    private volatile bool claudeBusy;
     private int preRollBytes;
     private bool locked;
     private UsageReport? lastUsage;
@@ -87,9 +94,10 @@ internal sealed class ConversationController : IAsyncDisposable
     private string? status;
 
     /// <param name="voiceWanted">True when the panel is listening (not a Settings microphone test).</param>
-    public ConversationController(Func<SarajSettings> settings, VoiceEngine voice, SessionWatcher session, Func<bool> voiceWanted)
+    public ConversationController(Func<SarajSettings> settings, VoiceEngine voice, SessionWatcher session, Func<bool> voiceWanted, OverlayBoard board)
     {
         this.settings = settings;
+        this.board = board;
         this.voiceWanted = voiceWanted;
         this.voice = voice;
         streamer = new ScreenStreamer(() => settings().Capture);
@@ -98,7 +106,8 @@ internal sealed class ConversationController : IAsyncDisposable
             actions!.NoteFrame(frame.Geometry);
             live?.SendFrame(frame.Jpeg);
         };
-        actions = new ActionRunner(settings, streamer, clock, SecondCheck, RecentWords);
+        actions = new ActionRunner(settings, streamer, clock, SecondCheck, RecentWords, board);
+        answerTimer = new Timer(_ => board.Remove(OverlayBoard.AnswerId), null, Timeout.Infinite, Timeout.Infinite);
         actions.Activity += (_, activity) => Publish(activity.Text, problem: activity.IsProblem);
         actions.Reviews.Changed += (_, review) => OnReviewChanged(review);
         actions.Arbiter.Changed += (_, _) => Publish(null);
@@ -107,7 +116,11 @@ internal sealed class ConversationController : IAsyncDisposable
             Interlocked.Exchange(ref claudeStop, new CancellationTokenSource()).Cancel();
             Publish($"Stopped ({why}).");
         };
-        tickTimer = new Timer(_ => actions.Arbiter.Tick(clock.Elapsed), null, 250, 250);
+        tickTimer = new Timer(_ =>
+        {
+            actions.Arbiter.Tick(clock.Elapsed);
+            UpdateBadge();
+        }, null, 250, 250);
         voice.Snap += (_, _) => actions.Reviews.Approve("with a snap", deliberate: false);
         geminiEndpoint = new GeminiKeyEndpoint(() => ReadKey(SecretKind.GeminiApiKey), Http);
         quietTimer = new Timer(_ => OnQuiet(), null, Timeout.Infinite, Timeout.Infinite);
@@ -122,6 +135,9 @@ internal sealed class ConversationController : IAsyncDisposable
 
     /// <summary>Raised on a background thread whenever there is something new to show.</summary>
     public event EventHandler<ConversationView>? Updated;
+
+    /// <summary>The activity badge should change. Raised on a background thread.</summary>
+    public event EventHandler<BadgeState>? BadgeChanged;
 
     public ProviderKind Provider => settings().Provider.Provider;
 
@@ -265,6 +281,7 @@ internal sealed class ConversationController : IAsyncDisposable
         StopActing("Saraj is closing");
         StopHooks();
         await tickTimer.DisposeAsync();
+        await answerTimer.DisposeAsync();
         await CloseLiveAsync(null);
         actions.Dispose();
         await streamer.DisposeAsync();
@@ -284,7 +301,7 @@ internal sealed class ConversationController : IAsyncDisposable
             FrameDetail = provider.FrameDetail,
             SilenceDurationMs = all.Voice.EndOfSpeechMs,
             SystemInstruction = StandingInstructions.Build(Abilities(), provider.CustomInstructions, DateTimeOffset.Now),
-            Tools = all.Actions.Enabled ? ToolCatalog.LiveDeclarations(all.Actions.LiveCoordinates) : [],
+            Tools = ToolCatalog.LiveDeclarations(all.Actions.LiveCoordinates, act: all.Actions.Enabled),
         };
         var session = new GeminiLiveSession(options, geminiEndpoint, () => new WebSocketTransport());
         session.AudioReceived += OnReplyAudio;
@@ -384,10 +401,11 @@ internal sealed class ConversationController : IAsyncDisposable
                 Model = provider.ClaudeModel,
                 SystemInstruction = StandingInstructions.Build(Abilities(), provider.CustomInstructions, DateTimeOffset.Now),
                 ComputerUse = all.Actions.Enabled,
-                Tools = all.Actions.Enabled ? ToolCatalog.ForTurns() : [],
+                Tools = ToolCatalog.ForTurns(act: all.Actions.Enabled),
             });
 
         var stop = claudeStop.Token;
+        claudeBusy = true;
         Publish("Looking at your screen…");
         latency.UserFinished(clock.Elapsed);
         var screenshot = locked ? null : await actions.ScreenshotForTurnAsync(stop);
@@ -415,6 +433,7 @@ internal sealed class ConversationController : IAsyncDisposable
             }
 
             ShowClaudeText(reply.CutShort ? reply.Text + " …" : reply.Text);
+            claudeBusy = false;
             actions.Arbiter.TaskEnded();
             if (live is null)
             {
@@ -436,6 +455,10 @@ internal sealed class ConversationController : IAsyncDisposable
             latency.Cancel();
             Publish("Stopped.");
         }
+        finally
+        {
+            claudeBusy = false;
+        }
     }
 
     private void ShowClaudeText(string text)
@@ -451,6 +474,7 @@ internal sealed class ConversationController : IAsyncDisposable
         }
 
         Publish(null);
+        ShowAnswer(text);
     }
 
     /// <summary>The optional second check, when it's on and an Anthropic key is saved.</summary>
@@ -469,6 +493,39 @@ internal sealed class ConversationController : IAsyncDisposable
         {
             return string.Join("\n", transcript.Entries.Where(e => e.Speaker == Speaker.User).TakeLast(4).Select(e => "You: " + e.Text));
         }
+    }
+
+    /// <summary>Works out the badge from what's going on, and tells the overlay when it changes.</summary>
+    private void UpdateBadge()
+    {
+        var now = clock.Elapsed;
+        var next = actions.Arbiter.Paused != PauseReason.None ? BadgeState.Paused
+            : actions.Arbiter.InTask(now) ? BadgeState.Acting
+            : latency.Waiting || claudeBusy ? BadgeState.Thinking
+            : live is { State: LiveSessionState.Live or LiveSessionState.Reconnecting } ? BadgeState.Listening
+            : BadgeState.Hidden;
+        if (next != badge)
+        {
+            badge = next;
+            BadgeChanged?.Invoke(this, next);
+        }
+    }
+
+    /// <summary>Saraj's reply as floating text, when Settings → Voice asks for it. Fades out a little after the reply ends.</summary>
+    private void ShowAnswer(string? text)
+    {
+        if (settings().Voice.Replies == ReplyStyle.Spoken || string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        var window = ForegroundTracker.LastOtherWindow;
+        var display = window != IntPtr.Zero ? Displays.FromWindow(window).Bounds : Displays.All()[0].Bounds;
+        var style = OverlayStyle.Default;
+        var trimmed = text.Length > 1200 ? "…" + text[^1200..] : text;
+        var (w, h) = TextMetrics.Measure(trimmed, style.FontSize, 560);
+        board.Add(new TextItem(OverlayPlacement.TopCentre(w, h, display), trimmed, style, IsNote: false) { Id = OverlayBoard.AnswerId });
+        answerTimer.Change(TimeSpan.FromSeconds(30), Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>The tray's screen kill switch. Off: no frames, screenshots or close-ups until it's back on.</summary>
@@ -699,7 +756,11 @@ internal sealed class ConversationController : IAsyncDisposable
     private void OnReplyAudio(object? sender, AudioChunk chunk)
     {
         NoteReplyStarted();
-        voice.Play(chunk.Pcm16, chunk.SampleRate);
+        if (settings().Voice.Replies != ReplyStyle.TextOnly)
+        {
+            voice.Play(chunk.Pcm16, chunk.SampleRate);
+        }
+
         ResetQuietTimer();
     }
 
@@ -718,6 +779,16 @@ internal sealed class ConversationController : IAsyncDisposable
         if (piece.Speaker == Speaker.User)
         {
             HandleSpokenControl();
+        }
+        else
+        {
+            string? reply;
+            lock (transcript)
+            {
+                reply = transcript.Last(Speaker.Saraj);
+            }
+
+            ShowAnswer(reply);
         }
 
         ResetQuietTimer();
@@ -740,6 +811,12 @@ internal sealed class ConversationController : IAsyncDisposable
         lock (transcript)
         {
             transcript.EndTurn();
+        }
+
+        // The floating answer stays a little while after the reply ends.
+        if (board.Items.Any(i => i.Id == OverlayBoard.AnswerId))
+        {
+            answerTimer.Change(TimeSpan.FromSeconds(15), Timeout.InfiniteTimeSpan);
         }
 
         ResetQuietTimer();
@@ -883,6 +960,7 @@ internal sealed class ConversationController : IAsyncDisposable
             saraj = transcript.Last(Speaker.Saraj);
         }
 
+        UpdateBadge();
         Updated?.Invoke(this, new ConversationView(
             status ?? "", you, saraj, problem, needsSettings, actions.Reviews.Pending, actions.Arbiter.Paused, actions.Arbiter.InTask(clock.Elapsed)));
     }

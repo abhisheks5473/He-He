@@ -29,7 +29,7 @@ public static class StandingInstructions
         text.AppendLine();
         if (abilities == Abilities.SeeAndTalk)
         {
-            text.AppendLine("What you can do right now: look and talk. You cannot click, type or open apps yet. If they ask you to do something on the PC, say that taking actions isn't available in this version and offer to guide them through it step by step instead.");
+            text.AppendLine("What you can do right now: look, talk, and point and draw on their screen. You cannot click, type or open apps, because the user hasn't turned actions on (Settings → Actions). If they ask you to do something on the PC, offer to guide them through it, pointing at each control with point_to as you go.");
         }
         else
         {
@@ -37,6 +37,8 @@ public static class StandingInstructions
             text.AppendLine("How to act well: work in small steps and check the next frame before the next step, since frames trail your actions by up to a second. Prefer reliable routes: launch_app to open apps, keyboard shortcuts, and ui_snapshot with ui_invoke when the app supports them; click by position when they don't. Use a close-up (look_closer or zoom) to read small text before clicking it. If a tool says Saraj won't do something (an administrator app, a password field, a hidden app), tell the user and let them do that step. Never type passwords, card numbers or other secrets, and ask before sending, posting, buying or deleting anything.");
         }
 
+        text.AppendLine();
+        text.AppendLine("Drawing on screen: point_to shows where something is (use it when asked \"where is…\"); notes, floating text, panels and diagrams explain; clear a drawing when it has served its purpose. Each drawing has an X the user can click to close it. In teach mode (set_mode), only point and explain, one step at a time, and let the user do the clicking; switch to do mode only when they ask you to do it.");
         text.AppendLine();
         text.AppendLine(CultureInfo.InvariantCulture, $"It is {now:dddd d MMMM yyyy, HH:mm} (UTC{now:zzz}).");
         if (!string.IsNullOrWhiteSpace(userName))

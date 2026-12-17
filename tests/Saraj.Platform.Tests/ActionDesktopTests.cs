@@ -86,6 +86,39 @@ public sealed class ActionDesktopTests
     }
 
     [Fact]
+    public async Task Targets_report_the_control_under_the_point_so_the_rules_can_judge_it()
+    {
+        TestSupport.RequireDesktop();
+        using var window = InputTestWindow.Show();
+        await using var streamer = new ScreenStreamer(() => new CaptureSettings());
+        using var desktop = new WindowsDesktop(streamer);
+        var button = window.ButtonCenter;
+
+        var target = desktop.AtPoint(new ScreenPoint(button.X, button.Y));
+
+        Assert.Equal("Test button", target.ControlName);
+        Assert.Equal("button", target.ControlRole);
+        Assert.True(target.IsSaraj); // the test window belongs to this process, as Saraj's would
+    }
+
+    [Fact]
+    public async Task Sarajs_click_through_overlay_never_counts_as_the_target()
+    {
+        TestSupport.RequireDesktop();
+        using var below = InputTestWindow.Show();
+        var button = below.ButtonCenter;
+        using var overlay = new SolidWindow("Saraj overlay test " + Guid.NewGuid(), new Rectangle(button.X - 60, button.Y - 40, 120, 80), Color.Magenta);
+        Saraj.Platform.Windowing.WindowTools.MakeOverlay(overlay.Handle, clickThrough: true);
+        await using var streamer = new ScreenStreamer(() => new CaptureSettings());
+        using var desktop = new WindowsDesktop(streamer);
+
+        var target = desktop.AtPoint(new ScreenPoint(button.X, button.Y));
+
+        Assert.True(Saraj.Platform.Windowing.WindowTools.IsClickThrough(overlay.Handle));
+        Assert.Equal("Test button", target.ControlName); // the control under the overlay, not the overlay
+    }
+
+    [Fact]
     public async Task A_close_up_shows_just_the_region_at_full_resolution()
     {
         TestSupport.RequireDesktop();

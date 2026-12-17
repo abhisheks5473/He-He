@@ -57,13 +57,24 @@ public sealed record ToolParameter(string Name, string Type, string Description,
 /// </summary>
 public static class ToolCatalog
 {
-    public static IReadOnlyList<SarajTool> ForLive(CoordinateSpace space) => [.. PointerAndKeys(space), .. Shared(space)];
+    /// <summary>Tools that only look or draw: offered even when Saraj may not act.</summary>
+    public static readonly IReadOnlyList<string> LookAndDraw =
+    [
+        "screenshot", "look_closer", "ui_snapshot", "get_context", "switch_display", .. Overlay.OverlayTools.Names,
+    ];
 
-    public static IReadOnlyList<SarajTool> ForTurns() => [.. Shared(CoordinateSpace.FramePixels)];
+    /// <param name="act">Whether Saraj may act; without it only the looking and drawing tools are offered.</param>
+    public static IReadOnlyList<SarajTool> ForLive(CoordinateSpace space, bool act = true) =>
+        [.. PointerAndKeys(space).Concat(Shared(space)).Concat(Overlay.OverlayTools.Catalog(space)).Where(t => act || LookAndDraw.Contains(t.Name))];
+
+    /// <summary>Saraj's own tools beside Claude's computer-use toolset (or, without actions, instead of it).</summary>
+    public static IReadOnlyList<SarajTool> ForTurns(bool act = true) => act
+        ? [.. Shared(CoordinateSpace.FramePixels), .. Overlay.OverlayTools.Catalog(CoordinateSpace.FramePixels)]
+        : ForLive(CoordinateSpace.FramePixels, act: false);
 
     /// <summary>Live declarations: run without pausing the conversation, so Saraj can talk while it acts.</summary>
-    public static IReadOnlyList<ToolDeclaration> LiveDeclarations(CoordinateSpace space) =>
-        ForLive(space).Select(t => new ToolDeclaration(t.Name, t.Description, t.Schema(SchemaStyle.Gemini), NonBlocking: true)).ToList();
+    public static IReadOnlyList<ToolDeclaration> LiveDeclarations(CoordinateSpace space, bool act = true) =>
+        ForLive(space, act).Select(t => new ToolDeclaration(t.Name, t.Description, t.Schema(SchemaStyle.Gemini), NonBlocking: true)).ToList();
 
     private static IEnumerable<SarajTool> PointerAndKeys(CoordinateSpace space)
     {

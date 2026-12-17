@@ -1,6 +1,19 @@
 namespace Saraj.Core.Audio;
 
 /// <summary>Voice settings saved in settings.json under "voice".</summary>
+/// <summary>How Saraj's replies reach you.</summary>
+public enum ReplyStyle
+{
+    /// <summary>Spoken, with the words in the panel.</summary>
+    Spoken,
+
+    /// <summary>Spoken, and shown as floating text on screen.</summary>
+    SpokenAndText,
+
+    /// <summary>Floating text only: the voice is muted.</summary>
+    TextOnly,
+}
+
 public sealed class VoiceSettings
 {
     public const int MinEndOfSpeechMs = 300;
@@ -24,8 +37,15 @@ public sealed class VoiceSettings
     /// </summary>
     public bool SnapToApprove { get; set; }
 
+    public ReplyStyle Replies { get; set; } = ReplyStyle.Spoken;
+
     public VoiceSettings Normalize()
     {
+        if (!Enum.IsDefined(Replies))
+        {
+            Replies = ReplyStyle.Spoken;
+        }
+
         EndOfSpeechMs = Math.Clamp(EndOfSpeechMs, MinEndOfSpeechMs, MaxEndOfSpeechMs);
         MicrophoneId = string.IsNullOrWhiteSpace(MicrophoneId) ? null : MicrophoneId.Trim();
         return this;

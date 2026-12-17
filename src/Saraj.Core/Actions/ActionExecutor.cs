@@ -36,6 +36,7 @@ public sealed class ActionExecutor : IDisposable
     private readonly IReviewGate? review;
     private readonly DeleteLimiter deletes;
     private readonly Func<TimeSpan> clock;
+    private readonly Func<bool> teachMode;
 
     /// <param name="review">Asks you to approve reviewed actions; without one, reviewed actions are refused.</param>
     /// <param name="deletes">Counts deletes across the session (a fresh one when null).</param>
@@ -48,8 +49,10 @@ public sealed class ActionExecutor : IDisposable
         Func<BlockList> blocked,
         IReviewGate? review = null,
         DeleteLimiter? deletes = null,
-        Func<TimeSpan>? clock = null)
+        Func<TimeSpan>? clock = null,
+        Func<bool>? teachMode = null)
     {
+        this.teachMode = teachMode ?? (() => false);
         this.input = input;
         this.desktop = desktop;
         this.timing = timing;
@@ -162,6 +165,11 @@ public sealed class ActionExecutor : IDisposable
     /// </summary>
     private async Task<(ActionResult? Refusal, bool IsDelete)> ApproveAsync(AgentAction action, CancellationToken ct)
     {
+        if (teachMode() && IsInput(action))
+        {
+            return (ActionResult.Failed("Teach mode is on: point and explain (point_to, notes, panels) and let the user do the clicking and typing. Use set_mode do only if they ask you to do it."), false);
+        }
+
         TargetInfo? target = action switch
         {
             ClickAction click => desktop.AtPoint(click.At ?? input.Cursor),
@@ -222,6 +230,11 @@ public sealed class ActionExecutor : IDisposable
                 return (null, verdict.IsDelete);
         }
     }
+
+    /// <summary>Actions that send input; teach mode refuses them.</summary>
+    public static bool IsInput(AgentAction action) => action is ClickAction or MoveAction or DragAction or MouseButtonAction or ScrollAction
+        or ZoomAction or TypeTextAction or PasteTextAction or KeyAction or HoldKeyAction or LaunchAppAction or WindowsSearchAction
+        or SwitchDesktopAction or UiInvokeAction;
 
     /// <summary>Asks you through the review card. No card (or a stop) is a no.</summary>
     private async Task<bool> AskAsync(ReviewRequest request, CancellationToken ct)

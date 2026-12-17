@@ -2,7 +2,7 @@
 
 Saraj is a Windows 11 desktop agent you talk or type to. It watches your screen live and works your apps for you while you watch: clicking, typing, scrolling and switching windows. You can stop it at any moment.
 
-**Status: milestone 6 of 10 (control and safety).** Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen, by voice or typing over a live Gemini session or by typing to Claude turn by turn, and, once you switch it on, acts in your apps: clicking, typing, opening apps and using their controls. Your mouse and keyboard always win, Stop or Esc twice ends a task, and Saraj asks before sending, posting, buying, paying or deleting. Apps you choose are painted over before any frame leaves your PC. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
+**Status: milestone 7 of 10 (overlay).** Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen, by voice or typing over a live Gemini session or by typing to Claude turn by turn, and, once you switch it on, acts in your apps: clicking, typing, opening apps and using their controls. Your mouse and keyboard always win, Stop or Esc twice ends a task, and Saraj asks before sending, posting, buying, paying or deleting. It points, draws notes, panels and diagrams on your screen, and has a teach mode where you do the clicking. Apps you choose are painted over before any frame leaves your PC. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
 
 ## Requirements
 
@@ -79,6 +79,16 @@ Windows itself doesn't let normal apps control **apps running as administrator**
 - Paste uses the clipboard briefly: Saraj's text is kept out of clipboard history (Win+V) and cloud sync, and your own clipboard is put back afterwards. Images, rich text and copied files are restored too; rare formats held another way (such as metafiles) can't be saved and are lost.
 - **Live positions** tells Saraj how the live model gives screen positions: on a 0–1000 grid over the frame (the default, the convention Gemini models use for images) or in frame pixels. Change it only if Saraj's clicks land consistently off target.
 
+## Drawing on your screen
+
+Saraj can point and explain on your screen, with or without actions on. Ask "where is…" and it points at the control with a ring and an arrow. It can also circle, highlight, draw arrows and freehand lines, stick notes, show floating text and titled panels anywhere, and sketch simple diagrams and flowcharts. You can ask it to change their colours or size.
+
+- Every drawing has an **X** at its top-left corner; click it to remove that drawing, or ask Saraj to clear them. Drawings let clicks through to whatever is underneath.
+- **Teach mode:** say "show me how" and Saraj only points and explains while you do the clicking; say "do it for me" to let it act again.
+- **Replies** (Settings → Voice): spoken (the default), spoken and shown as floating text, or floating text only. With text only, the voice is muted, but the live model still produces it, so it costs the same.
+- The **activity badge**, a small hexagon on the top edge of the display you're working on, is mint while Saraj listens, pulses saffron while it thinks, and turns solid saffron while it acts, with a saffron glow around the screen. It's grey when paused.
+- Saraj's drawings, like all its windows, are hidden from screen capture: the model doesn't see them, and neither do your own screenshots.
+
 ## Using it
 
 - Saraj lives in the notification area as a saffron hexagon. Left-click it to open the panel. Right-click it for Settings, Send feedback and Quit.
@@ -127,6 +137,7 @@ Saraj's own windows are hidden from screenshots and screen recordings, so the mo
 | `SARAJ_DESKTOP_TESTS=1` | Runs the tests that need a real, unlocked desktop. They open test windows briefly, and the action tests move the pointer and type into their own test window (only while it's in front). The paste test runs only when your clipboard holds text or nothing, and puts it back. |
 | `SARAJ_AUDIO_TESTS=1` | Runs the speaker tests (they open the default speaker at zero volume, so nothing is heard) |
 | `SARAJ_PREVIEW_REVIEW_CARD=1` | Shows a sample review card and Stop bar when the panel opens, for UI checks. Its buttons do nothing. |
+| `SARAJ_PREVIEW_OVERLAY=1` | Draws one of each kind of drawing on the main display at start-up, for UI checks. |
 | `SARAJ_MIC_TESTS=1` | Runs the microphone test (it listens for one second; nothing is kept) |
 
 `Saraj.exe --settings` opens the Settings window at launch, and `Saraj.exe --capture-preview` opens the capture preview.

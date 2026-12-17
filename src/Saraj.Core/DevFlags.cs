@@ -33,4 +33,10 @@ public static class DevFlags
     /// </summary>
     public static bool PreviewReviewCard =>
         Environment.GetEnvironmentVariable(PreviewReviewVariable) == "1";
+
+    public const string PreviewOverlayVariable = "SARAJ_PREVIEW_OVERLAY";
+
+    /// <summary>SARAJ_PREVIEW_OVERLAY=1 draws one of each kind of drawing on the main display at start-up, for UI checks.</summary>
+    public static bool PreviewOverlay =>
+        Environment.GetEnvironmentVariable(PreviewOverlayVariable) == "1";
 }
