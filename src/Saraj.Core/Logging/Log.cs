@@ -23,6 +23,12 @@ public static class Log
 
     public static void Initialize(ILogSink logSink) => sink = logSink;
 
+    /// <summary>Deletes the log files (Settings → Privacy → Clear logs). Returns how many were deleted.</summary>
+    public static int ClearFiles() => (sink as FileLogSink)?.Clear() ?? 0;
+
+    /// <summary>Applies a new retention period now.</summary>
+    public static void ApplyRetention(int days) => (sink as FileLogSink)?.ApplyRetention(days);
+
     public static void Debug(string message) => Write(LogLevel.Debug, message);
 
     public static void Info(string message) => Write(LogLevel.Info, message);

@@ -63,6 +63,34 @@ public static class WindowTools
 
     public static bool BringToFront(IntPtr hwnd) => NativeMethods.SetForegroundWindow(hwnd);
 
+    /// <summary>
+    /// Gives the keyboard back to one of Saraj's windows after it acted in another app. Windows lets a process take the
+    /// foreground only in some cases, so this briefly joins the active window's input to make the switch.
+    /// </summary>
+    public static bool TakeFocus(IntPtr hwnd)
+    {
+        var foreground = NativeMethods.GetForegroundWindow();
+        if (foreground == hwnd)
+        {
+            return true;
+        }
+
+        var theirs = NativeMethods.GetWindowThreadProcessId(foreground, out _);
+        var ours = NativeMethods.GetCurrentThreadId();
+        var attached = theirs != 0 && theirs != ours && NativeMethods.AttachThreadInput(ours, theirs, true);
+        try
+        {
+            return NativeMethods.SetForegroundWindow(hwnd);
+        }
+        finally
+        {
+            if (attached)
+            {
+                NativeMethods.AttachThreadInput(ours, theirs, false);
+            }
+        }
+    }
+
     /// <summary>Gives a standard window a dark title bar to match Saraj's dark theme.</summary>
     public static bool UseDarkTitleBar(IntPtr hwnd)
     {

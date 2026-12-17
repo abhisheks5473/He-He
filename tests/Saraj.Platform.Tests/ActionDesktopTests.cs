@@ -15,6 +15,7 @@ namespace Saraj.Platform.Tests;
 /// pointer and type. Keys and clicks are only sent while the test window is in front; if anything else takes the
 /// foreground, the input stops and the test fails rather than typing into another app.
 /// </summary>
+[Collection(OneAtATime.Name)]
 public sealed class ActionDesktopTests
 {
     [Fact]
@@ -378,5 +379,7 @@ internal sealed class InputTestWindow : IDisposable
         public Task<string> InvokeAsync(string elementId, UiVerb verb, string? value, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<DesktopContext> ContextAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task StartHandOffAsync(string task, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

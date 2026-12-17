@@ -48,7 +48,10 @@ public partial class SarajApp : Application
             return;
         }
 
-        logSink = new FileLogSink(AppPaths.LogDirectory);
+        // Settings first, so the log keeps files for as long as you chose.
+        var store = new SettingsStore(AppPaths.SettingsFile);
+        var load = store.Load();
+        logSink = new FileLogSink(AppPaths.LogDirectory, load.Settings.Privacy.LogRetentionDays);
         Log.Initialize(logSink);
         Log.Info($"Saraj {VersionText} starting on {Environment.OSVersion}.");
 
@@ -56,8 +59,6 @@ public partial class SarajApp : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             Log.Error("Unhandled exception.", args.ExceptionObject as Exception);
 
-        var store = new SettingsStore(AppPaths.SettingsFile);
-        var load = store.Load();
         Log.Info($"Settings: {load.Status}.");
 
         controller = new AppController(store, load);
@@ -73,6 +74,17 @@ public partial class SarajApp : Application
         if (e.Args.Any(a => string.Equals(a, "--capture-preview", StringComparison.OrdinalIgnoreCase)))
         {
             controller.ShowCapturePreview();
+        }
+
+        // "--how-it-works" opens the demo; "--text-chat" opens the text chat window.
+        if (e.Args.Any(a => string.Equals(a, "--how-it-works", StringComparison.OrdinalIgnoreCase)))
+        {
+            AppController.ShowDemo();
+        }
+
+        if (e.Args.Any(a => string.Equals(a, "--text-chat", StringComparison.OrdinalIgnoreCase)))
+        {
+            controller.ShowTextChat(null);
         }
     }
 

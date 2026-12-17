@@ -38,6 +38,9 @@ internal sealed partial class SettingsWindow
         }
 
         DetailPicker.SelectedItem = DetailPicker.Items.OfType<ComboBoxItem>().First(i => (FrameDetail)i.Tag == provider.FrameDetail);
+        ModelSpeedPicker.Items.Add(new ComboBoxItem { Content = "Default", Tag = ModelSpeed.Default });
+        ModelSpeedPicker.Items.Add(new ComboBoxItem { Content = "Fastest: same model, quicker replies, a little less detail", Tag = ModelSpeed.Fastest });
+        ModelSpeedPicker.SelectedItem = ModelSpeedPicker.Items.OfType<ComboBoxItem>().First(i => (ModelSpeed)i.Tag == provider.Speed);
         LiveModelBox.Text = provider.LiveModel;
         VoiceNameBox.Text = provider.LiveVoice ?? "";
         ClaudeModelBox.Text = provider.ClaudeModel;
@@ -52,6 +55,7 @@ internal sealed partial class SettingsWindow
         LiveModel = LiveModelBox.Text,
         LiveVoice = VoiceNameBox.Text,
         FrameDetail = DetailPicker.SelectedItem is ComboBoxItem { Tag: FrameDetail detail } ? detail : FrameDetail.High,
+        Speed = ModelSpeedPicker.SelectedItem is ComboBoxItem { Tag: ModelSpeed speed } ? speed : ModelSpeed.Default,
         ClaudeModel = ClaudeModelBox.Text,
         CustomInstructions = controller.ProviderSettings.CustomInstructions,
     }.Normalize();

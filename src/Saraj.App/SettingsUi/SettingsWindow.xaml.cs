@@ -15,8 +15,8 @@ using Saraj.Platform.Windowing;
 namespace Saraj.App.SettingsUi;
 
 /// <summary>
-/// Settings so far: connection, actions, launch shortcut, screen, voice, and Saraj's files.
-/// The full settings window arrives in milestone 8.
+/// Saraj's settings: connection, actions, your instructions, memory, the launch shortcut, screen, voice, privacy and
+/// logs, and diagnostics. One scrolling page with jump links at the top.
 /// </summary>
 internal sealed partial class SettingsWindow : Window
 {
@@ -27,12 +27,13 @@ internal sealed partial class SettingsWindow : Window
         this.controller = controller;
         InitializeComponent();
 
-        FolderText.Text = $"Settings: {AppPaths.SettingsFile}\nLogs: {AppPaths.LogDirectory}";
+        FolderText.Text = $"Settings: {AppPaths.SettingsFile}\nLogs: {AppPaths.LogDirectory}\nMemory (encrypted): {AppPaths.MemoryFile}";
         VersionText.Text = $"Saraj {SarajApp.VersionText}";
         BuildHotkeyOptions();
         LoadScreenSettings();
         LoadConnectionSettings();
         LoadActionSettings();
+        LoadMoreSettings();
         Loaded += OnLoadedVoice;
         Closed += OnClosedVoice;
 

@@ -84,6 +84,7 @@ internal sealed class ConversationController : IAsyncDisposable
     private int reviewTextStart;
     private int controlTextStart;
     private readonly OverlayBoard board;
+    private readonly Saraj.Core.Memory.MemoryBook memory;
     private readonly Timer answerTimer;
     private BadgeState badge;
     private volatile bool claudeBusy;
@@ -94,8 +95,9 @@ internal sealed class ConversationController : IAsyncDisposable
     private string? status;
 
     /// <param name="voiceWanted">True when the panel is listening (not a Settings microphone test).</param>
-    public ConversationController(Func<SarajSettings> settings, VoiceEngine voice, SessionWatcher session, Func<bool> voiceWanted, OverlayBoard board)
+    public ConversationController(Func<SarajSettings> settings, VoiceEngine voice, SessionWatcher session, Func<bool> voiceWanted, OverlayBoard board, Saraj.Core.Memory.MemoryBook memory)
     {
+        this.memory = memory;
         this.settings = settings;
         this.board = board;
         this.voiceWanted = voiceWanted;
@@ -106,7 +108,8 @@ internal sealed class ConversationController : IAsyncDisposable
             actions!.NoteFrame(frame.Geometry);
             live?.SendFrame(frame.Jpeg);
         };
-        actions = new ActionRunner(settings, streamer, clock, SecondCheck, RecentWords, board);
+        actions = new ActionRunner(settings, streamer, clock, SecondCheck, RecentWords, board, memory);
+        actions.TextChatRequested += (_, topic) => TextChatRequested?.Invoke(this, topic);
         answerTimer = new Timer(_ => board.Remove(OverlayBoard.AnswerId), null, Timeout.Infinite, Timeout.Infinite);
         actions.Activity += (_, activity) => Publish(activity.Text, problem: activity.IsProblem);
         actions.Reviews.Changed += (_, review) => OnReviewChanged(review);
@@ -138,6 +141,9 @@ internal sealed class ConversationController : IAsyncDisposable
 
     /// <summary>The activity badge should change. Raised on a background thread.</summary>
     public event EventHandler<BadgeState>? BadgeChanged;
+
+    /// <summary>The model opened the text chat window (with an optional topic).</summary>
+    public event EventHandler<string?>? TextChatRequested;
 
     public ProviderKind Provider => settings().Provider.Provider;
 
@@ -298,10 +304,10 @@ internal sealed class ConversationController : IAsyncDisposable
         {
             Model = provider.LiveModel,
             Voice = provider.LiveVoice,
-            FrameDetail = provider.FrameDetail,
-            SilenceDurationMs = all.Voice.EndOfSpeechMs,
-            SystemInstruction = StandingInstructions.Build(Abilities(), provider.CustomInstructions, DateTimeOffset.Now),
-            Tools = ToolCatalog.LiveDeclarations(all.Actions.LiveCoordinates, act: all.Actions.Enabled),
+            FrameDetail = ModelSpeedPreset.LiveDetail(provider),
+            SilenceDurationMs = ModelSpeedPreset.EndOfSpeechMs(provider, all.Voice.EndOfSpeechMs),
+            SystemInstruction = StandingInstructions.Build(Abilities(), provider.CustomInstructions, DateTimeOffset.Now, memory: memory.ForInstructions()),
+            Tools = ToolCatalog.LiveDeclarations(all.Actions.LiveCoordinates, act: all.Actions.Enabled, handOff: all.Actions.HandOffCommand is not null),
         };
         var session = new GeminiLiveSession(options, geminiEndpoint, () => new WebSocketTransport());
         session.AudioReceived += OnReplyAudio;
@@ -399,9 +405,10 @@ internal sealed class ConversationController : IAsyncDisposable
             new ClaudeTurnOptions
             {
                 Model = provider.ClaudeModel,
-                SystemInstruction = StandingInstructions.Build(Abilities(), provider.CustomInstructions, DateTimeOffset.Now),
+                SystemInstruction = StandingInstructions.Build(Abilities(), provider.CustomInstructions, DateTimeOffset.Now, memory: memory.ForInstructions()),
                 ComputerUse = all.Actions.Enabled,
-                Tools = ToolCatalog.ForTurns(act: all.Actions.Enabled),
+                Tools = ToolCatalog.ForTurns(act: all.Actions.Enabled, handOff: all.Actions.HandOffCommand is not null),
+                LowEffort = ModelSpeedPreset.LowEffort(provider),
             });
 
         var stop = claudeStop.Token;
@@ -574,6 +581,12 @@ internal sealed class ConversationController : IAsyncDisposable
 
             hooks.Input += (_, e) =>
             {
+                // With "keep focus" on, typing into Saraj's own panel is talking to Saraj, not taking over.
+                if (e.IsKey && !e.IsEscape && settings().Actions.KeepFocus && Saraj.Platform.Windowing.WindowList.Foreground().IsSaraj)
+                {
+                    return;
+                }
+
                 if (e.IsKey)
                 {
                     actions.Arbiter.UserKey(e.At, e.IsEscape);

@@ -16,10 +16,13 @@ public sealed class WindowsDesktop : IDesktopServices, IDisposable
     private readonly ScreenStreamer streamer;
     private readonly UiAutomation automation = new();
     private readonly StartApps startApps = new();
+    private readonly Func<string?> handOffTemplate;
 
-    public WindowsDesktop(ScreenStreamer streamer)
+    /// <param name="handOffTemplate">The coding-agent command from Settings → Actions, with {task}; null for none.</param>
+    public WindowsDesktop(ScreenStreamer streamer, Func<string?>? handOffTemplate = null)
     {
         this.streamer = streamer;
+        this.handOffTemplate = handOffTemplate ?? (() => null);
     }
 
     public TargetInfo AtPoint(ScreenPoint point)
@@ -147,6 +150,22 @@ public sealed class WindowsDesktop : IDesktopServices, IDisposable
             Displays.CursorPosition() is var (x, y) ? new ScreenPoint(x, y) : default,
             displays.Select(d => $"{d.FriendlyName} {d.Bounds.Width}×{d.Bounds.Height}{(d.IsPrimary ? ", main" : "")}").ToList(),
             Math.Max(1, streamed));
+    }
+
+    public Task StartHandOffAsync(string task, CancellationToken cancellationToken)
+    {
+        var command = HandOffCommand.Build(handOffTemplate(), task, out var error) ?? throw new DesktopActionException(error ?? "No coding-agent command is set up.");
+        try
+        {
+            // "start" opens the command in its own window; the task text was reduced to plain characters.
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c start \"Saraj hand-off\" {command}") { UseShellExecute = false, CreateNoWindow = true });
+            Saraj.Core.Logging.Log.Info("Hand-off started.");
+            return Task.CompletedTask;
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            throw new DesktopActionException($"Windows couldn't run the coding-agent command: {ex.Message}", ex);
+        }
     }
 
     public void Dispose()

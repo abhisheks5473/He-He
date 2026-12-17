@@ -2,7 +2,7 @@
 
 Saraj is a Windows 11 desktop agent you talk or type to. It watches your screen live and works your apps for you while you watch: clicking, typing, scrolling and switching windows. You can stop it at any moment.
 
-**Status: milestone 7 of 10 (overlay).** Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen, by voice or typing over a live Gemini session or by typing to Claude turn by turn, and, once you switch it on, acts in your apps: clicking, typing, opening apps and using their controls. Your mouse and keyboard always win, Stop or Esc twice ends a task, and Saraj asks before sending, posting, buying, paying or deleting. It points, draws notes, panels and diagrams on your screen, and has a teach mode where you do the clicking. Apps you choose are painted over before any frame leaves your PC. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
+**Status: milestone 8 of 10 (settings and memory).** Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen, by voice or typing over a live Gemini session or by typing to Claude turn by turn, and, once you switch it on, acts in your apps: clicking, typing, opening apps and using their controls. Your mouse and keyboard always win, Stop or Esc twice ends a task, and Saraj asks before sending, posting, buying, paying or deleting. It points, draws notes, panels and diagrams on your screen, and has a teach mode where you do the clicking. It remembers what you ask it to, follows your own standing instructions, and can open a text chat or hand coding tasks to your coding agent. Apps you choose are painted over before any frame leaves your PC. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
 
 ## Requirements
 
@@ -89,9 +89,23 @@ Saraj can point and explain on your screen, with or without actions on. Ask "whe
 - The **activity badge**, a small hexagon on the top edge of the display you're working on, is mint while Saraj listens, pulses saffron while it thinks, and turns solid saffron while it acts, with a saffron glow around the screen. It's grey when paused.
 - Saraj's drawings, like all its windows, are hidden from screen capture: the model doesn't see them, and neither do your own screenshots.
 
+## Making Saraj yours
+
+Everything here is in **Settings**, with jump links at the top.
+
+- **Your instructions:** standing instructions Saraj follows in every session, such as "answer in Hindi" or "I use a German keyboard". They come after Saraj's own, so its safety rules stay first.
+- **Memory:** say "remember that I prefer metric units" and Saraj keeps it for later sessions; "forget…" removes it. **Settings → Memory** lists what it remembers, and can forget chosen entries or everything. Saraj won't remember passwords, codes, or card or ID numbers.
+- **Model speed** (Settings → Connection): **Fastest** keeps the same model and makes it answer sooner, with one step less screen detail, a shorter end-of-speech pause and less deliberation on Claude. It applies from the next session.
+- **Keep focus in Saraj** (Settings → Actions): while you type in Saraj's panel, it gives the keyboard back to the panel after each action, and your typing there doesn't pause it.
+- **Launch shortcut:** pick from the list, or click **Or press your own** and press any combination. Saraj checks it against Windows' shortcuts and those other apps have taken.
+- **Text chat** (tray menu, or ask Saraj to "open a text chat"): a window for written answers you can copy, using Claude. It sees your screen only if you tick **Include a screenshot**, and it can't act.
+- **Coding agent** (Settings → Actions, optional): a command with `{task}` where the task goes, for example `wt.exe -d C:\code your-agent "{task}"`. Saraj can hand a coding task to it, always after asking you.
+- **How Saraj works** (tray menu; it also opens the first time Saraj starts): a short animated demo on a pretend desktop. It never uses your screen or microphone.
+- **Diagnostics** (Settings): a copyable report of what Saraj needs and whether it works on this PC. It holds no keys and no personal content.
+
 ## Using it
 
-- Saraj lives in the notification area as a saffron hexagon. Left-click it to open the panel. Right-click it for Settings, Send feedback and Quit.
+- Saraj lives in the notification area as a saffron hexagon. Left-click it to open the panel. Right-click it for Text chat, How Saraj works, Settings, Send feedback and Quit.
 - **Win+Alt+Space** opens and hides the panel from any app. The panel opens at the top center of the display that has your mouse pointer.
 - Drag the panel by its edge to the left, middle or right third of the screen, and it snaps to that top corner or the center. Saraj remembers the spot.
 - **Ctrl+D**, while the panel has focus, switches between typing and voice. So do the mic button (typing mode) and the waveform (voice mode).
@@ -118,12 +132,15 @@ While it's working, Saraj streams one display, at most one frame a second: the d
 
 ## Your data
 
-Screen frames, microphone audio and what you type go only to the provider you chose, over an encrypted connection, and only while a session is running. With Gemini Live that's from when you start voice or send a question until you close the panel, lock Windows or stay quiet for 3 minutes; with Claude, it's one screenshot and your text per question. They are never written to disk. API keys live in Windows Credential Manager, never in files. The logs record timings, token counts and errors, but no transcripts, typed text or keys. While a session can act, Saraj watches the mouse and keyboard with Windows hooks so your input can pause it: it notes only that you pressed something and whether it was Esc, and keeps nothing. With the optional second check on, your last few lines and the action's one-line summary go to Anthropic for each review.
+Screen frames, microphone audio and what you type go only to the provider you chose, over an encrypted connection, and only while a session is running. With Gemini Live that's from when you start voice or send a question until you close the panel, lock Windows or stay quiet for 3 minutes; with Claude, it's one screenshot and your text per question. They are never written to disk. API keys live in Windows Credential Manager, never in files. The logs record timings, token counts and errors, but no transcripts, typed text or keys. While a session can act, Saraj watches the mouse and keyboard with Windows hooks so your input can pause it: it notes only that you pressed something and whether it was Esc, and keeps nothing. With the optional second check on, your last few lines and the action's one-line summary go to Anthropic for each review. What Saraj remembers and your standing instructions go to the provider at the start of each session. The text chat sends your messages, and a screenshot only when you tick the box, to Anthropic.
+
+**Settings → Privacy and logs** shows the activity log (actions, safety rules, reviews and your answers, pauses and stops), sets how long logs are kept, and clears them.
 
 | What | Where |
 |---|---|
 | Settings | `%APPDATA%\Saraj\settings.json` |
-| Logs (kept 7 days, no typed text or transcripts) | `%LOCALAPPDATA%\Saraj\logs` |
+| Logs, including the activity log (kept 30 days by default; 7 or 90 in Settings; no typed text or transcripts) | `%LOCALAPPDATA%\Saraj\logs` |
+| Memory (encrypted for your Windows account with DPAPI) | `%LOCALAPPDATA%\Saraj\memory.dat` |
 
 Saraj's own windows are hidden from screenshots and screen recordings, so the model will never see them.
 

@@ -175,7 +175,7 @@ public sealed class ActionExecutor : IDisposable
             ClickAction click => desktop.AtPoint(click.At ?? input.Cursor),
             UiInvokeAction invoke => desktop.ElementTarget(invoke.ElementId),
             KeyAction or TypeTextAction or PasteTextAction or HoldKeyAction => desktop.FocusForKeys(),
-            LaunchAppAction or WindowsSearchAction => TargetInfo.Nothing,
+            LaunchAppAction or WindowsSearchAction or HandOffAction => TargetInfo.Nothing,
             _ => null,
         };
         if (target is null)
@@ -234,7 +234,7 @@ public sealed class ActionExecutor : IDisposable
     /// <summary>Actions that send input; teach mode refuses them.</summary>
     public static bool IsInput(AgentAction action) => action is ClickAction or MoveAction or DragAction or MouseButtonAction or ScrollAction
         or ZoomAction or TypeTextAction or PasteTextAction or KeyAction or HoldKeyAction or LaunchAppAction or WindowsSearchAction
-        or SwitchDesktopAction or UiInvokeAction;
+        or SwitchDesktopAction or UiInvokeAction or HandOffAction;
 
     /// <summary>Asks you through the review card. No card (or a stop) is a no.</summary>
     private async Task<bool> AskAsync(ReviewRequest request, CancellationToken ct)
@@ -312,6 +312,9 @@ public sealed class ActionExecutor : IDisposable
                 var said = await desktop.InvokeAsync(invoke.ElementId, invoke.Verb, invoke.Value, ct).ConfigureAwait(false);
                 await timing.DelayAsync(profile.Settle, ct).ConfigureAwait(false);
                 return ActionResult.Done(said);
+            case HandOffAction handOff:
+                await desktop.StartHandOffAsync(handOff.Task, ct).ConfigureAwait(false);
+                return ActionResult.Done("Handed the task to the coding agent; it opens in its own window.");
             case GetContextAction:
                 return ActionResult.Done(FormatContext(await desktop.ContextAsync(ct).ConfigureAwait(false), mapper));
             default:

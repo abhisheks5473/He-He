@@ -8,6 +8,7 @@ using Saraj.App.Overlay;
 using Saraj.App.Panel;
 using Saraj.App.SettingsUi;
 using Saraj.App.Tray;
+using Saraj.App.Windows;
 using Saraj.Core;
 using Saraj.Core.Actions;
 using Saraj.Core.Agent;
@@ -15,11 +16,13 @@ using Saraj.Core.Audio;
 using Saraj.Core.Capture;
 using Saraj.Core.Hotkeys;
 using Saraj.Core.Logging;
+using Saraj.Core.Memory;
 using Saraj.Core.Overlay;
 using Saraj.Core.Settings;
 using Saraj.Platform.Audio;
 using Saraj.Platform.Hotkeys;
 using Saraj.Platform.Input;
+using Saraj.Platform.Security;
 using Saraj.Platform.Session;
 
 namespace Saraj.App;
@@ -42,6 +45,8 @@ internal sealed class AppController : IDisposable
     private readonly OverlayHost overlay;
     private SettingsWindow? settingsWindow;
     private CapturePreviewWindow? previewWindow;
+    private readonly MemoryBook memory;
+    private TextChatWindow? textChat;
 
     public AppController(SettingsStore store, SettingsLoadResult loadResult)
     {
@@ -51,9 +56,12 @@ internal sealed class AppController : IDisposable
 
         ForegroundTracker.Start(); // remembers the app you were in when you click into Saraj's panel
         voice = new VoiceEngine(settings.Voice);
+        memory = MemoryFile.Load(AppPaths.MemoryFile);
+        memory.Changed += (_, _) => SaveMemory();
         overlay = new OverlayHost(overlayBoard, Application.Current.Dispatcher);
-        conversation = new ConversationController(() => settings, voice, session, () => panel?.WantsVoice ?? false, overlayBoard);
+        conversation = new ConversationController(() => settings, voice, session, () => panel?.WantsVoice ?? false, overlayBoard, memory);
         conversation.BadgeChanged += (_, state) => overlay.SetActivity(state);
+        conversation.TextChatRequested += (_, topic) => Application.Current.Dispatcher.BeginInvoke(() => ShowTextChat(topic));
         if (DevFlags.PreviewOverlay)
         {
             DrawSampleOverlay();
@@ -75,17 +83,12 @@ internal sealed class AppController : IDisposable
         tray.ScreenAllowedChanged += (_, allowed) => conversation.SetScreenAllowed(allowed);
         tray.ActionsAllowedChanged += async (_, allowed) =>
         {
-            var actions = settings.Actions;
-            await UpdateActionSettingsAsync(new ActionSettings
-            {
-                Enabled = allowed,
-                Speed = actions.Speed,
-                LiveCoordinates = actions.LiveCoordinates,
-                AutoResume = actions.AutoResume,
-                SecondCheck = actions.SecondCheck,
-                SecondCheckModel = actions.SecondCheckModel,
-            });
+            var actions = settings.Actions.Copy();
+            actions.Enabled = allowed;
+            await UpdateActionSettingsAsync(actions);
         };
+        tray.DemoRequested += (_, _) => ShowDemo();
+        tray.ChatRequested += (_, _) => ShowTextChat(null);
 
         hotkey = new GlobalHotkey();
         hotkey.Pressed += (_, _) => panel.Toggle();
@@ -114,9 +117,75 @@ internal sealed class AppController : IDisposable
         SaveSettings();
         Log.Info($"Connection settings saved: {updated.Provider}, live model {updated.LiveModel}, detail {updated.FrameDetail}, Claude model {updated.ClaudeModel}.");
         if (before.Provider != updated.Provider || before.LiveModel != updated.LiveModel || before.LiveVoice != updated.LiveVoice
-            || before.FrameDetail != updated.FrameDetail || before.ClaudeModel != updated.ClaudeModel)
+            || before.FrameDetail != updated.FrameDetail || before.ClaudeModel != updated.ClaudeModel || before.Speed != updated.Speed
+            || before.CustomInstructions != updated.CustomInstructions)
         {
             await conversation.RestartAsync();
+        }
+    }
+
+    /// <summary>Your own standing instructions, added after Saraj's. Used from the next session.</summary>
+    public async Task UpdateCustomInstructionsAsync(string? text)
+    {
+        var updated = settings.Provider.Copy();
+        updated.CustomInstructions = text;
+        await UpdateProviderSettingsAsync(updated);
+        Log.Info($"Custom instructions saved ({(updated.CustomInstructions?.Length ?? 0)} characters).");
+    }
+
+    /// <summary>What Saraj remembers about you.</summary>
+    public MemoryBook Memory => memory;
+
+    public PrivacySettings PrivacySettings => settings.Privacy;
+
+    public void UpdatePrivacySettings(PrivacySettings updated)
+    {
+        ArgumentNullException.ThrowIfNull(updated);
+        settings.Privacy = updated.Normalize();
+        SaveSettings();
+        Log.ApplyRetention(settings.Privacy.LogRetentionDays);
+        Log.Info($"Logs are now kept for {settings.Privacy.LogRetentionDays} days.");
+    }
+
+    /// <summary>Deletes Saraj's log files (the activity log is part of them). Returns how many were deleted.</summary>
+    public static int ClearLogs()
+    {
+        var deleted = Log.ClearFiles();
+        Log.Info("Logs cleared by you.");
+        return deleted;
+    }
+
+    public static void ShowDemo()
+    {
+        var demo = new HowItWorksWindow();
+        demo.Show();
+        demo.Activate();
+    }
+
+    /// <summary>Opens Saraj's text chat window (or brings it forward), optionally with a topic to start from.</summary>
+    public void ShowTextChat(string? topic)
+    {
+        if (textChat is null || !textChat.IsLoaded)
+        {
+            textChat = new TextChatWindow(() => settings, memory);
+            textChat.Closed += (_, _) => textChat = null;
+            textChat.Show();
+        }
+
+        textChat.Start(topic);
+        textChat.Activate();
+    }
+
+    private void SaveMemory()
+    {
+        try
+        {
+            MemoryFile.Save(memory, AppPaths.MemoryFile);
+            Log.Info($"Memory saved ({memory.Entries.Count} entries).");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            Log.Error("Saraj's memory couldn't be saved.", ex);
         }
     }
 
@@ -214,6 +283,7 @@ internal sealed class AppController : IDisposable
         if (result.Succeeded && !settings.FirstRunNoticeShown)
         {
             tray.ShowNotice("Saraj is running", $"Press {result.Gesture} to open the panel. Saraj lives in the tray.");
+            ShowDemo(); // the first time only; later from the tray (How Saraj works)
             settings.FirstRunNoticeShown = true;
             SaveSettings();
         }

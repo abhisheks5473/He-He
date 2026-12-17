@@ -6,6 +6,7 @@ using Saraj.Platform.Input;
 namespace Saraj.Platform.Tests;
 
 /// <summary>The hooks tell your input from Saraj's. Opt-in (SARAJ_DESKTOP_TESTS=1): it nudges the pointer and puts it back.</summary>
+[Collection(OneAtATime.Name)]
 public sealed class InputHookTests
 {
     [Fact]

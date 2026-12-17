@@ -7,6 +7,7 @@ using Saraj.Platform.Windowing;
 namespace Saraj.Platform.Tests;
 
 /// <summary>End-to-end capture on the real desktop. Opt-in: set SARAJ_DESKTOP_TESTS=1.</summary>
+[Collection(OneAtATime.Name)]
 public class DesktopCaptureTests
 {
     private static readonly (int R, int G, int B) Lime = (0x00, 0xFF, 0x00);

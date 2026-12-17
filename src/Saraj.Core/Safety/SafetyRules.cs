@@ -94,6 +94,8 @@ public static class SafetyRules
                 return new(VerdictKind.Review, "launch-system-tool", $"{launch.Name} can change the system.", $"Open {launch.Name}");
             case WindowsSearchAction { OpenTopResult: true } search when TargetGuard.IsSensitiveApp(search.Query):
                 return new(VerdictKind.Review, "launch-system-tool", $"{search.Query} can change the system.", $"Search for \"{search.Query}\" and open it");
+            case HandOffAction handOff:
+                return new(VerdictKind.Review, "hand-off", "This runs your coding-agent command in a terminal.", $"Hand this task to your coding agent: {Preview(handOff.Task)}");
             default:
                 return SafetyVerdict.Allow();
         }

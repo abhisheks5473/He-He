@@ -1,6 +1,6 @@
 # Saraj feature checklist
 
-*Last updated: 2026-12-18, after milestone 7 (overlay).*
+*Last updated: 2026-12-18, after milestone 8 (settings and memory).*
 
 One box per feature. IDs match [PLAN.md](PLAN.md) section 3, where each feature's Windows implementation is described. Each line ends with its milestone (M) and the expected outcome:
 
@@ -32,7 +32,9 @@ A box is ticked only when the feature works and its tests pass. When a feature e
   - *M3: opt-in detector (Settings → Voice), off by default. It looks for a sudden, bright sound louder than -30 dBFS, 18 dB above the last 150 ms, that falls 12 dB within 100 ms. Unit tests on synthetic signals: a snap is heard once at the right moment, two snaps 600 ms apart count twice, and quiet ticks, tones, steady hiss and speech never count. Approving a review comes with reviews in M6. Waiting on manual test 3.14 with real snaps and claps.*
   - *M6: with the snap option on, a snap or clap approves a waiting review card, and does nothing otherwise. A card the second check doubted ignores snaps and a spoken yes. Waiting on manual test 6.9.*
 - [ ] C9 Memory, with Reset · M8 · Full
+  - *M8: say "remember that…" and the model calls `remember`; "forget…" calls `forget`. Entries go to the model at the start of each session. They're stored in %LOCALAPPDATA%\Saraj\memory.dat, encrypted with DPAPI for your Windows account; a file that can't be read is set aside, not lost. Passwords, PINs, codes and card or ID numbers are refused. Settings → Memory lists, forgets and resets. Unit- and file-tested (including a file sealed outside Saraj); waiting on manual tests 8.4–8.6.*
 - [ ] C10 Opens a separate text chat or a configured coding-agent command · M8 · Adapted
+  - *M8: a text chat window (tray → Text chat, or the model's `open_text_chat`) answers with Claude in text you can copy; it sees your screen only when you tick "Include a screenshot", and can't act. A coding-agent command (Settings → Actions, with {task}) can be run by the model's `hand_off`, always after a review card. The task text is reduced to plain characters so it can't break out of the command. Tested; waiting on manual tests 8.9–8.11.*
 - [ ] C11 Drives apps not built for voice; Saraj's own UI is keyboard- and screen-reader-friendly · all · Full
 
 ## Overlay and teaching
@@ -64,6 +66,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
   - *M2: the capture side streams on its own; no screenshot is taken per step. The network side comes in M4.*
   - *M4: the network side streams over one WebSocket: audio, frames and text go out, and reply audio, transcripts and tool calls come back as they happen. Connection warnings (goAway) and dropped connections reconnect with a resumption handle and a sliding context window, so long sessions don't hit the 2-minute audio+video limit. The Claude path takes one screenshot per question by design.*
 - [ ] H4 Default and Fastest use the same model with different settings · M8 · Adapted
+  - *M8: Fastest keeps the model and lowers screen detail one step (High to Medium), shortens the live model's end-of-speech pause to 0.5 s, and uses low effort on Claude. Thinking settings on the live API aren't changed, because Saraj couldn't confirm which it accepts. Unit-tested.*
 
 ## Opening and interface
 - [ ] I1 Start menu shortcut and tray icon · M1 · Adapted
@@ -79,19 +82,25 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] I7 Mute from the mic icon in the expanded text field · M3 · Full
   - *M3: built. The mute button beside the waveform closes the microphone itself, so the Windows microphone indicator goes off too. Waiting on manual test 3.6.*
 - [ ] I8 Setup demo with pause, step and replay on the arrow keys; never uses screen or mic · M8 · Full
+  - *M8: "How Saraj works" opens on first run and from the tray: nine scripted steps on a pretend desktop drawn in the window (panel, badge, pointing, a click, a review card, taking over, teach mode). ← → step, Space pauses, R replays, Esc closes. It never captures the screen or opens the microphone. Checked on screen; waiting on manual test 8.12.*
 - [ ] I9 Reminders during long sessions · M9 · Full
 - [ ] I10 Tray right-click menu: Send Feedback, Settings, Quit · M1 · Adapted
   - *M1: built. Waiting on the tray menu check in MANUAL-TESTS 1.12–1.13, which needs a real right-click.*
 
 ## Settings
 - [ ] S1 Custom instructions · M8 · Full
+  - *M8: Settings → Your instructions (up to 4,000 characters), added after Saraj's own instructions, so the safety rules stay first. Used from the next session; the text chat follows them too. Waiting on manual test 8.1.*
 - [ ] S2 Action speed: Deliberate, Balanced (default), Fast · M5 · Full
   - *M5: **Settings → Actions → Action speed** changes pointer travel (600, 250 or 60 ms), typing pace (60, 25 or 6 ms a key) and the pause after each action; the model and its settings are untouched. Unit tests check each profile's timings and their order.*
 - [ ] S3 Model speed: Default and Fastest, applied at the next session start · M8 · Adapted
+  - *M8: Settings → Connection → Model speed; changing it starts a fresh session. See H4. Waiting on manual test 8.2.*
 - [ ] S4 Keep focus in Saraj · M8 · Partial
+  - *M8: with **Keep focus in Saraj** on, after each action that sends input Saraj gives the keyboard back to its panel if you were typing there, and your typing in the panel no longer counts as taking over. Keys you press during the instant Saraj is typing into another app still go to that app, so Saraj pauses: Windows sends typed keys to the active window. Waiting on manual test 8.3.*
 - [ ] S5 Memory reset · M8 · Full
+  - *M8: Settings → Memory → Forget everything (after a confirmation), or forget chosen entries. Unit-tested.*
 - [ ] S6 Shortcut editor with conflict check · M8 · Full
   - *M1: Settings offers a list of shortcuts with Windows-clash and already-taken checks. The free-form editor comes in M8.*
+  - *M8: besides the list, you can press any combination in the "Or press your own" box. Saraj names it, checks it against Windows' reserved shortcuts and against shortcuts other apps have registered, and registers it only if it's free. Waiting on manual test 8.7.*
 
 ## Speed and performance (our own measurements)
 - [ ] P1 Live mode compared with Saraj's turn-based mode on the same PC · M9–10 · Full
@@ -153,15 +162,18 @@ A box is ticked only when the feature works and its tests pass. When a feature e
   - *M4: frames, audio and typed text go only to the provider you chose, over TLS, and only while a session runs; nothing is written to disk. Waiting on manual test 4.18.*
 - [ ] V2 Flagged events logged locally only, 30 days by default, clearable · M6, M8 · Adapted
   - *M6: the log records each rule that fired, each review and its answer, each pause and stop, and the second check's verdict, without the text involved. Retention and Clear come with the action-log viewer in M8.*
+  - *M8: logs are now kept 30 days by default (7, 30 or 90 in Settings → Privacy and logs; a shorter period applies at once). Clear logs deletes them after a confirmation. Unit-tested.*
 - [ ] V3 Sees and hears only while active; pauses on mute, pause and screen lock · M2–3 · Full
   - *M2: capture runs only while the preview is open, stops on Pause and on screen lock, and releases the display while paused. Microphone in M3; tying capture to the session in M4.*
   - *M3: the microphone is open only while the panel is showing in voice mode and Windows is unlocked. Mute, minimizing, ending voice and locking close it, so the Windows microphone indicator goes off. Waiting on manual tests 3.6–3.9.*
   - *M4: capture and sending are tied to the session. It starts when you start voice or send a question, and ends when you close the panel, lock Windows, or after 3 quiet minutes. Waiting on manual tests 4.11–4.12.*
 - [ ] V4 Chats opened elsewhere follow those apps' own settings · M8 · Full
+  - *M8: nothing to build: a hand-off runs your own command, and the coding agent follows its own settings. Saraj's text chat follows Saraj's settings and keys.*
 - [x] V5 Runs as a standard user; no admin rights needed · M1 · Full
 - [x] V6 *(Improvement)* Block chosen apps or windows from capture · M2 · Full
   - *M2: Settings → Screen hides apps by program name and windows by title words. Their visible parts are painted over before encoding; windows above them stay visible. Because a captured picture trails window positions by a frame or two, Saraj reads positions, waits for a newer picture (55–80 ms on this PC), samples hidden windows each frame meanwhile, and masks the whole path a moving one covered. A desktop test swings a hidden window at up to 3000 px a second with direction changes: since this fix it passed 59 of 60 separate runs; the one failure showed a still lime area that didn't follow the window and didn't recur. Before the fix, most frames leaked a sliver. Also checked by unit tests, other desktop capture tests, and MANUAL-TESTS 2.5–2.8.*
 - [ ] V7 *(Improvement)* Local action log with viewer and Clear · M8 · Full
+  - *M8: Settings → Privacy and logs → View activity log lists actions, safety rules, reviews and answers, pauses and stops, drawings and memory changes, newest first, with Refresh and Clear logs. It's read from the regular logs, so it holds no typed text, transcripts or keys. Unit-tested; waiting on manual test 8.8.*
 - [x] V8 Saraj's own windows hidden from capture · M2 · Full
   - *M2: the panel, Settings and capture preview are excluded from capture; checked in real captured frames (the preview never shows itself or the panel). Every new window goes through the same guard, and the overlay is re-checked in M7.*
   - *M7: the overlay, its X buttons and the badge go through the same guard, so the model never sees its own drawings and they never cover a hidden app's mask. A test checks that Saraj's click-through overlay is never taken as the target of a click.*
@@ -171,11 +183,13 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 ## Setup and requirements
 - [ ] R1 Windows 11 22H2 or later, x64 · M10 · Adapted
 - [ ] R2 Setup checks for capture, input (with the admin-app warning) and microphone privacy · M8 · Adapted
+  - *M8: covered by the diagnostics report (see R5): capture support, microphone privacy, the shortcut, keys, input hooks, UI Automation, and whether Saraj itself runs as administrator. The administrator-app warning appears when it matters (K10).*
 - [ ] R3 Drag-into-permission-list step · — · N/A
 - [ ] R4 Typing works with no microphone · M3 · Full
   - *M3: typing mode never opens the microphone. In voice mode, a missing or blocked microphone shows a message (with a link to Windows' microphone privacy page when blocked) and typing keeps working. Waiting on manual tests 3.18–3.19.*
 - [ ] R5 Diagnostics page: key test, hotkey test, mic test, capture test, version · M8 · Adapted
   - *M2: the capture test exists as the capture preview (Settings → Preview what Saraj sees). The full diagnostics page comes in M8.*
+  - *M8: Settings → Diagnostics → Run checks gives a copyable report: version, Windows, displays and scaling, capture, microphones and privacy, the shortcut, whether each key is saved (never the key), provider and speed, actions, UI Automation, input hooks, memory and logs, with your profile folder written as %USERPROFILE%. The key test is Connection → Test connection; the microphone test is in Voice; the capture test is the preview. Checked on screen.*
 
 ## Availability
 - [ ] A1 Windows desktop app · M10 · Full

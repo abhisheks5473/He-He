@@ -149,6 +149,12 @@ internal sealed class FakeDesktop(List<string> log) : IDesktopServices
     public Task<DesktopContext> ContextAsync(CancellationToken cancellationToken) =>
         Task.FromResult(new DesktopContext("Notepad", "notes.txt - Notepad", "edit", "Text editor", false, "hello", new ScreenPoint(1000, 500), ["Display 1", "Display 2"], 1));
 
+    public Task StartHandOffAsync(string task, CancellationToken cancellationToken)
+    {
+        log.Add($"hand off ({task.Length})");
+        return Task.CompletedTask;
+    }
+
     private sealed class Restore(List<string> log) : IAsyncDisposable
     {
         public ValueTask DisposeAsync()

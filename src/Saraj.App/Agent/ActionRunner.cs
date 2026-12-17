@@ -31,17 +31,19 @@ internal sealed class ActionRunner : IDisposable
     private FrameGeometry? frame;
     private string? stopReason;
     private readonly OverlayBoard board;
+    private readonly Saraj.Core.Memory.MemoryBook memory;
     private volatile bool teach;
 
     /// <param name="secondCheck">The optional tier-2 check, or null when it's off or there's no Anthropic key.</param>
     /// <param name="recentWords">What you said and typed lately, for the second check.</param>
-    public ActionRunner(Func<SarajSettings> settings, ScreenStreamer streamer, System.Diagnostics.Stopwatch clock, Func<ISecondCheck?> secondCheck, Func<string> recentWords, OverlayBoard board)
+    public ActionRunner(Func<SarajSettings> settings, ScreenStreamer streamer, System.Diagnostics.Stopwatch clock, Func<ISecondCheck?> secondCheck, Func<string> recentWords, OverlayBoard board, Saraj.Core.Memory.MemoryBook memory)
     {
         this.settings = settings;
         this.board = board;
         this.streamer = streamer;
         this.clock = clock;
-        desktop = new WindowsDesktop(streamer);
+        this.memory = memory;
+        desktop = new WindowsDesktop(streamer, () => settings().Actions.HandOffCommand);
         Arbiter = new InputArbiter(() => settings().Actions.AutoResume ? AutoResumeAfter : null, () => clock.Elapsed);
         Arbiter.Changed += OnPauseChanged;
         Arbiter.StopRequested += (_, why) => StopAll(why);
@@ -71,6 +73,9 @@ internal sealed class ActionRunner : IDisposable
 
     /// <summary>A short status line while acting ("Typing…"), or a refusal the user should see.</summary>
     public event EventHandler<(string Text, bool IsProblem)>? Activity;
+
+    /// <summary>The model asked for the text chat window, with an optional topic.</summary>
+    public event EventHandler<string?>? TextChatRequested;
 
     public bool Enabled => settings().Actions.Enabled;
 
@@ -246,8 +251,15 @@ internal sealed class ActionRunner : IDisposable
                 Activity?.Invoke(this, (doing, false));
             }
 
+            // With "keep focus" on, the keyboard goes back to Saraj's panel after acting if you were typing there.
+            var (before, sarajHadFocus) = Saraj.Platform.Windowing.WindowList.Foreground();
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var result = await executor.RunAsync(action, mapper, cts.Token).ConfigureAwait(false);
+            if (sarajHadFocus && settings().Actions.KeepFocus && ActionExecutor.IsInput(action))
+            {
+                Saraj.Platform.Windowing.WindowTools.TakeFocus(before);
+            }
+
             if (!result.Ok && pause.IsCancellationRequested && !stop.IsCancellationRequested)
             {
                 result = ActionResult.Failed("Paused part-way: the user took over the mouse or keyboard, so this step may be incomplete. Wait; Saraj carries on when they say so, and further actions wait until then.");
@@ -299,6 +311,19 @@ internal sealed class ActionRunner : IDisposable
                 return ActionResult.Done(count == 0 ? "There were no drawings." : $"Cleared {count} drawing{(count == 1 ? "" : "s")}.");
             case ClearAction clear:
                 return board.Remove(clear.Id!) ? ActionResult.Done($"Cleared {clear.Id}.") : ActionResult.Done($"{clear.Id} was already gone (the user may have closed it).");
+            case RememberAction remember:
+                var (ok, said) = memory.Remember(remember.Text, DateTimeOffset.Now);
+                Log.Info(ok ? "Remembered something you asked Saraj to keep." : "Memory refused an entry.");
+                return ok ? ActionResult.Done(said) : ActionResult.Failed(said);
+            case ForgetAction forget:
+                var gone = memory.Forget(forget.What);
+                Log.Info($"Forgot {gone.Count} memory entries.");
+                return gone.Count > 0
+                    ? ActionResult.Done($"Forgot {string.Join(", ", gone.Select(g => g.Id))}.")
+                    : ActionResult.Failed("Nothing in memory matches that. The ids are in your instructions (m1, m2…).");
+            case OpenTextChatAction chat:
+                TextChatRequested?.Invoke(this, chat.Topic);
+                return ActionResult.Done("Opened the text chat window.");
             case SetModeAction mode:
                 teach = mode.Teach;
                 Log.Info(mode.Teach ? "Teach mode on." : "Do mode on.");

@@ -46,6 +46,9 @@ public sealed class SarajSettings
     /// <summary>Whether Saraj may act on the PC, and how fast it moves and types.</summary>
     public ActionSettings Actions { get; set; } = new();
 
+    /// <summary>How long logs are kept.</summary>
+    public PrivacySettings Privacy { get; set; } = new();
+
     /// <summary>Fills in missing sections and brings hand-edited values into range.</summary>
     public SarajSettings Normalize()
     {
@@ -53,6 +56,7 @@ public sealed class SarajSettings
         Voice = (Voice ?? new VoiceSettings()).Normalize();
         Provider = (Provider ?? new ProviderSettings()).Normalize();
         Actions = (Actions ?? new ActionSettings()).Normalize();
+        Privacy = (Privacy ?? new PrivacySettings()).Normalize();
         return this;
     }
 }

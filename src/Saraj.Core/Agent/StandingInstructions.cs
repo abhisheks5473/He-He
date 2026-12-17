@@ -16,7 +16,8 @@ public static class StandingInstructions
         Act,
     }
 
-    public static string Build(Abilities abilities, string? customInstructions, DateTimeOffset now, string? userName = null)
+    /// <param name="memory">What the user asked Saraj to remember, from <see cref="Memory.MemoryBook.ForInstructions"/>.</param>
+    public static string Build(Abilities abilities, string? customInstructions, DateTimeOffset now, string? userName = null, string? memory = null)
     {
         var text = new StringBuilder();
         text.AppendLine("You are Saraj, a voice and text assistant on the user's Windows PC. You see their screen live and talk with them.");
@@ -44,6 +45,13 @@ public static class StandingInstructions
         if (!string.IsNullOrWhiteSpace(userName))
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"The user's Windows account name is {userName}.");
+        }
+
+        text.AppendLine();
+        text.AppendLine("Memory: use remember only when the user asks you to remember something or states a lasting preference, and forget when they ask; never remember secrets. Use open_text_chat for long written answers.");
+        if (!string.IsNullOrWhiteSpace(memory))
+        {
+            text.AppendLine(memory.Trim());
         }
 
         if (!string.IsNullOrWhiteSpace(customInstructions))

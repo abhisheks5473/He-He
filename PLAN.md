@@ -145,6 +145,8 @@ These follow the action list in the design notes, adapted to Windows:
 
 The turn-based provider uses Claude's fixed toolset for screen and input, plus Saraj's own tools (overlay, confirmation, UI Automation, memory) defined next to it.
 
+*M8, as built:* memory is a small list (100 entries, 300 characters each) kept in `%LOCALAPPDATA%\Saraj\memory.dat`, encrypted with DPAPI for the Windows account. `remember` refuses passwords, codes, and card or ID numbers. Memory and your standing instructions are given to the model at the start of each session, after Saraj's own instructions. `hand_off` is offered only when you set a coding-agent command, always goes through a review, and reduces the task to plain characters before putting it in the command. The text chat is its own window using Claude with no tools. Fastest speed keeps the model and changes screen detail, the end-of-speech pause and Claude's effort. The activity log is read from the regular logs, which are now kept 30 days by default.
+
 ### 2.5 Overlay
 
 - One transparent, always-on-top window per monitor. Clicks pass through it (`WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`), and it's excluded from capture.

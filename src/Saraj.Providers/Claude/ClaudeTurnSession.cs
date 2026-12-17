@@ -28,6 +28,9 @@ public sealed class ClaudeTurnOptions
     /// <summary>The conversation starts afresh after this many turns, keeping cost bounded.</summary>
     public int MaxTurns { get; init; } = 60;
 
+    /// <summary>Less deliberation, for the Fastest model speed.</summary>
+    public bool LowEffort { get; init; }
+
     /// <summary>Offer Claude's computer-use toolset (pointer, keys, screenshots, zoom).</summary>
     public bool ComputerUse { get; init; }
 
@@ -141,7 +144,7 @@ public sealed class ClaudeTurnSession : ITurnSession, IDisposable
             Messages = [.. history, question],
             Betas = [ClaudeTurnOptions.FallbackBeta],
             Fallbacks = new Default(),
-            OutputConfig = new BetaOutputConfig { Effort = Effort.Medium },
+            OutputConfig = new BetaOutputConfig { Effort = options.LowEffort ? Effort.Low : Effort.Medium },
             CacheControl = new BetaCacheControlEphemeral(),
             Tools = tools.Count > 0 ? tools : null,
         };

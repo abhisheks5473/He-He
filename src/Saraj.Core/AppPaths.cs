@@ -20,6 +20,9 @@ public static class AppPaths
 
     public static string LogDirectory => Path.Combine(LocalDirectory, "logs");
 
+    /// <summary>What Saraj remembers, encrypted for your Windows account.</summary>
+    public static string MemoryFile => Path.Combine(LocalDirectory, "memory.dat");
+
     private static string? Override
     {
         get

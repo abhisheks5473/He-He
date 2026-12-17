@@ -144,6 +144,9 @@ public interface IDesktopServices
     Task<string> InvokeAsync(string elementId, UiVerb verb, string? value, CancellationToken cancellationToken);
 
     Task<DesktopContext> ContextAsync(CancellationToken cancellationToken);
+
+    /// <summary>Runs the coding-agent command you set up, with the task filled in. Only after your approval.</summary>
+    Task StartHandOffAsync(string task, CancellationToken cancellationToken);
 }
 
 /// <summary>

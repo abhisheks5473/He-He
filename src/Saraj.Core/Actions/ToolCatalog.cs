@@ -60,21 +60,44 @@ public static class ToolCatalog
     /// <summary>Tools that only look or draw: offered even when Saraj may not act.</summary>
     public static readonly IReadOnlyList<string> LookAndDraw =
     [
-        "screenshot", "look_closer", "ui_snapshot", "get_context", "switch_display", .. Overlay.OverlayTools.Names,
+        "screenshot", "look_closer", "ui_snapshot", "get_context", "switch_display", "remember", "forget", "open_text_chat",
+        .. Overlay.OverlayTools.Names,
     ];
 
     /// <param name="act">Whether Saraj may act; without it only the looking and drawing tools are offered.</param>
-    public static IReadOnlyList<SarajTool> ForLive(CoordinateSpace space, bool act = true) =>
-        [.. PointerAndKeys(space).Concat(Shared(space)).Concat(Overlay.OverlayTools.Catalog(space)).Where(t => act || LookAndDraw.Contains(t.Name))];
+    /// <param name="handOff">Whether a coding-agent command is set up for hand_off.</param>
+    public static IReadOnlyList<SarajTool> ForLive(CoordinateSpace space, bool act = true, bool handOff = false) =>
+        [.. PointerAndKeys(space).Concat(Shared(space)).Concat(Overlay.OverlayTools.Catalog(space)).Concat(Assist(act && handOff))
+            .Where(t => act || LookAndDraw.Contains(t.Name))];
 
     /// <summary>Saraj's own tools beside Claude's computer-use toolset (or, without actions, instead of it).</summary>
-    public static IReadOnlyList<SarajTool> ForTurns(bool act = true) => act
-        ? [.. Shared(CoordinateSpace.FramePixels), .. Overlay.OverlayTools.Catalog(CoordinateSpace.FramePixels)]
+    public static IReadOnlyList<SarajTool> ForTurns(bool act = true, bool handOff = false) => act
+        ? [.. Shared(CoordinateSpace.FramePixels), .. Overlay.OverlayTools.Catalog(CoordinateSpace.FramePixels), .. Assist(handOff)]
         : ForLive(CoordinateSpace.FramePixels, act: false);
 
     /// <summary>Live declarations: run without pausing the conversation, so Saraj can talk while it acts.</summary>
-    public static IReadOnlyList<ToolDeclaration> LiveDeclarations(CoordinateSpace space, bool act = true) =>
-        ForLive(space, act).Select(t => new ToolDeclaration(t.Name, t.Description, t.Schema(SchemaStyle.Gemini), NonBlocking: true)).ToList();
+    public static IReadOnlyList<ToolDeclaration> LiveDeclarations(CoordinateSpace space, bool act = true, bool handOff = false) =>
+        ForLive(space, act, handOff).Select(t => new ToolDeclaration(t.Name, t.Description, t.Schema(SchemaStyle.Gemini), NonBlocking: true)).ToList();
+
+    /// <summary>Memory, the text chat and (when set up) the coding-agent hand-off.</summary>
+    private static IEnumerable<SarajTool> Assist(bool handOff)
+    {
+        yield return new("remember", "Remember a fact or preference for future sessions. Only when the user asks you to remember something, or it's clearly a lasting preference (\"I always use dark mode\"). Never passwords, codes or card numbers.", [
+            new("text", "string", "The fact, in one short sentence."),
+        ]);
+        yield return new("forget", "Forget something you remembered, by its id (like m3) or by words in it.", [
+            new("what", "string", "The id or the words."),
+        ]);
+        yield return new("open_text_chat", "Open Saraj's separate text chat window, for a long written answer the user wants to read or copy, or a conversation better typed than spoken.", [
+            new("topic", "string", "What to start the chat with.", Required: false),
+        ]);
+        if (handOff)
+        {
+            yield return new("hand_off", "Hand a coding task to the user's coding agent, which opens in a terminal. Only when the user asks to hand it off; they approve it first.", [
+                new("task", "string", "The task, in plain words."),
+            ]);
+        }
+    }
 
     private static IEnumerable<SarajTool> PointerAndKeys(CoordinateSpace space)
     {

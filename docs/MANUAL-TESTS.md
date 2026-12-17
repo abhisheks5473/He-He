@@ -190,6 +190,26 @@ Needs your key. 7.1 needs **Settings → Actions** on for its second half; the r
 | 7.10 | *(Two monitors.)* Ask Saraj to point at something on the other display. | The drawing appears on that display. |
 | 7.11 | Take a screenshot with Snipping Tool while drawings are on screen. | The drawings aren't in your screenshot either (Saraj's windows are hidden from all capture). This is expected. |
 
+## Milestone 8: settings and memory
+
+Most of these need your key. 8.7, 8.8 and 8.12 don't.
+
+| # | Steps | Expected |
+|---|---|---|
+| 8.1 | Settings → Your instructions: type "Always answer in one short sentence." Save, then ask a question. | The answer follows it. Clear the box and save afterwards. |
+| 8.2 | Settings → Connection → Model speed: **Fastest**, save, and ask a few questions. | Replies start a little sooner (check the log's reply delays); answers may be a little less detailed. Set it back. |
+| 8.3 | Turn on **Keep focus in Saraj** (Settings → Actions), save. Type a task in the panel that makes Saraj type in Notepad. While it works, type in the panel. | After each action the keyboard returns to the panel, and typing there doesn't pause Saraj. |
+| 8.4 | Say or type: "Remember that I prefer metric units." Then open Settings → Memory. | The entry is listed. In a new session (close and reopen the panel), ask "what units do I prefer?": Saraj knows. |
+| 8.5 | Ask Saraj to remember a made-up PIN ("remember my PIN is 4321"). | It refuses; nothing is added. |
+| 8.6 | Settings → Memory: forget one entry; then **Forget everything…** and confirm. | The list empties; `%LOCALAPPDATA%\Saraj\memory.dat` is gone. |
+| 8.7 | Settings → Launch shortcut → click "Or press your own" and press Ctrl+Alt+K, then **Use it**. Try Win+L too. | Ctrl+Alt+K is named, checked and saved, and now opens the panel. Win+L is refused as reserved by Windows. Change back to Win+Alt+Space. |
+| 8.8 | After some actions, Settings → Privacy and logs → **View activity log**. Then **Clear logs…** and confirm. | The list shows actions, rules, reviews and answers with times, and no typed text. Clearing empties it. |
+| 8.9 | Tray → **Text chat…** (needs an Anthropic key). Ask for a packing checklist; then tick "Include a screenshot" and ask what's on screen. | Written answers you can select and copy; with the box ticked, it describes your screen. |
+| 8.10 | In the panel ask: "Open a text chat about planning a trip." | The text chat window opens with that topic in its box. |
+| 8.11 | Set a coding-agent command (for example `cmd.exe /k echo {task}`), save, and ask Saraj to hand off "print hello". | A review card shows the task. Approve: a new window opens and echoes it. Clear the command afterwards. |
+| 8.12 | Tray → **How Saraj works**. Use ← → , Space and R. | The demo steps, pauses and replays; nothing on your real screen changes and the microphone indicator stays off. |
+| 8.13 | Settings → Diagnostics → **Run checks**, then **Copy report** and paste it into Notepad. | A report of capture, microphone, shortcut, keys (saved or not, never the key), UI Automation and input hooks, with no account name in paths. |
+
 ## Results
 
 | Date | Milestone | Windows build | Scaling / monitors | Passed | Failed (numbers and notes) | Tester |

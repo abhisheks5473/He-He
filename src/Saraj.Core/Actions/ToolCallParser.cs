@@ -67,6 +67,10 @@ public static class ToolCallParser
         "ui_snapshot" => new UiSnapshotAction(),
         "ui_invoke" => UiInvoke(a),
         "get_context" => new GetContextAction(),
+        "remember" => new RememberAction(a.Text("text")),
+        "forget" => new ForgetAction(a.Text("what")),
+        "open_text_chat" => new OpenTextChatAction(a.OptionalText("topic")),
+        "hand_off" => new HandOffAction(a.Text("task")),
         _ => throw new ToolArgumentException($"Saraj has no tool called {name}."),
     };
 

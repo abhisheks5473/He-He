@@ -26,6 +26,8 @@ internal sealed partial class SettingsWindow
         ActionsBox.IsChecked = actions.Enabled;
         AutoResumeBox.IsChecked = actions.AutoResume;
         SecondCheckBox.IsChecked = actions.SecondCheck;
+        KeepFocusBox.IsChecked = actions.KeepFocus;
+        HandOffBox.Text = actions.HandOffCommand ?? "";
         foreach (var (speed, label) in SpeedChoices)
         {
             SpeedPicker.Items.Add(new ComboBoxItem { Content = label, Tag = speed });
@@ -43,15 +45,20 @@ internal sealed partial class SettingsWindow
 
     private async void OnSaveActions(object sender, RoutedEventArgs e)
     {
-        var updated = new ActionSettings
+        var updated = controller.ActionSettings.Copy();
+        updated.Enabled = ActionsBox.IsChecked == true;
+        updated.AutoResume = AutoResumeBox.IsChecked == true;
+        updated.SecondCheck = SecondCheckBox.IsChecked == true;
+        updated.KeepFocus = KeepFocusBox.IsChecked == true;
+        updated.HandOffCommand = HandOffBox.Text;
+        updated.Speed = SpeedPicker.SelectedItem is ComboBoxItem { Tag: ActionSpeed speed } ? speed : ActionSpeed.Balanced;
+        updated.LiveCoordinates = PositionsPicker.SelectedItem is ComboBoxItem { Tag: CoordinateSpace space } ? space : CoordinateSpace.Grid1000;
+        if (!string.IsNullOrWhiteSpace(updated.HandOffCommand) && !updated.HandOffCommand.Contains(HandOffCommand.Placeholder, StringComparison.Ordinal))
         {
-            Enabled = ActionsBox.IsChecked == true,
-            AutoResume = AutoResumeBox.IsChecked == true,
-            SecondCheck = SecondCheckBox.IsChecked == true,
-            SecondCheckModel = controller.ActionSettings.SecondCheckModel,
-            Speed = SpeedPicker.SelectedItem is ComboBoxItem { Tag: ActionSpeed speed } ? speed : ActionSpeed.Balanced,
-            LiveCoordinates = PositionsPicker.SelectedItem is ComboBoxItem { Tag: CoordinateSpace space } ? space : CoordinateSpace.Grid1000,
-        };
+            ActionsNote.Text = $"The coding-agent command needs {HandOffCommand.Placeholder} where the task goes. Nothing was saved.";
+            return;
+        }
+
         await controller.UpdateActionSettingsAsync(updated);
         ActionsNote.Text = updated.Enabled
             ? "Saved. Saraj can act from the next question. Use the mouse or keyboard to pause it; Stop or Esc twice ends a task."

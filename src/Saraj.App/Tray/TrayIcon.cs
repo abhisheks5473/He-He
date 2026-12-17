@@ -35,7 +35,9 @@ internal sealed class TrayIcon : IDisposable
 
         openItem = AddItem("Open Saraj", () => OpenRequested?.Invoke(this, EventArgs.Empty));
         openItem.Font = boldFont;
+        AddItem("Text chat…", () => ChatRequested?.Invoke(this, EventArgs.Empty));
         AddItem("Settings…", () => SettingsRequested?.Invoke(this, EventArgs.Empty));
+        AddItem("How Saraj works", () => DemoRequested?.Invoke(this, EventArgs.Empty));
         AddItem("Send feedback", () => FeedbackRequested?.Invoke(this, EventArgs.Empty));
         menu.Items.Add(new ToolStripSeparator());
 
@@ -69,6 +71,10 @@ internal sealed class TrayIcon : IDisposable
     public event EventHandler? FeedbackRequested;
 
     public event EventHandler? QuitRequested;
+
+    public event EventHandler? ChatRequested;
+
+    public event EventHandler? DemoRequested;
 
     /// <summary>The screen kill switch: false pauses all capture until it's turned back on.</summary>
     public event EventHandler<bool>? ScreenAllowedChanged;

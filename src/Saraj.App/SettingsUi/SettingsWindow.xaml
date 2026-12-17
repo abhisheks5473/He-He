@@ -12,7 +12,20 @@
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="22,20,22,22">
 
-        <TextBlock Text="Connection" Style="{StaticResource Saraj.Heading}" />
+        <TextBlock Style="{StaticResource Saraj.Body}" Margin="0,0,0,16" TextWrapping="Wrap" AutomationProperties.Name="Jump to a section">
+            <Run Text="Jump to:" />
+            <Hyperlink Click="OnJump" Tag="ConnectionHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Connection</Hyperlink> ·
+            <Hyperlink Click="OnJump" Tag="ActionsHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Actions</Hyperlink> ·
+            <Hyperlink Click="OnJump" Tag="InstructionsHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Your instructions</Hyperlink> ·
+            <Hyperlink Click="OnJump" Tag="MemoryHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Memory</Hyperlink> ·
+            <Hyperlink Click="OnJump" Tag="ShortcutHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Shortcut</Hyperlink> ·
+            <Hyperlink Click="OnJump" Tag="ScreenHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Screen</Hyperlink> ·
+            <Hyperlink Click="OnJump" Tag="VoiceHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Voice</Hyperlink> ·
+            <Hyperlink Click="OnJump" Tag="PrivacyHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Privacy and logs</Hyperlink> ·
+            <Hyperlink Click="OnJump" Tag="DiagnosticsHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Diagnostics</Hyperlink>
+        </TextBlock>
+
+        <TextBlock x:Name="ConnectionHeading" Text="Connection" Style="{StaticResource Saraj.Heading}" />
         <TextBlock Margin="0,4,0,8" Style="{StaticResource Saraj.Body}"
                    Text="Saraj uses your own API key. Keys are kept in Windows Credential Manager for your account on this PC, never in Saraj's files or logs, and go only to the provider they belong to." />
         <Grid>
@@ -26,7 +39,12 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
+            <TextBlock Grid.Row="5" Text="Model speed" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <ComboBox x:Name="ModelSpeedPicker" Grid.Row="5" Grid.Column="1" Margin="0,6,0,2"
+                      AutomationProperties.Name="Model speed"
+                      ToolTip="Fastest uses the same model with one step less screen detail, a shorter pause before the live model answers, and less deliberation on Claude. It applies from the next session." />
             <TextBlock Grid.Row="0" Text="Provider" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
             <ComboBox x:Name="ProviderPicker" Grid.Row="0" Grid.Column="1" Margin="0,2"
                       AutomationProperties.Name="AI provider" SelectionChanged="OnProviderChanged" />
@@ -73,7 +91,7 @@
 
         <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
 
-        <TextBlock Text="Actions" Style="{StaticResource Saraj.Heading}" />
+        <TextBlock x:Name="ActionsHeading" Text="Actions" Style="{StaticResource Saraj.Heading}" />
         <TextBlock Margin="0,4,0,4" Style="{StaticResource Saraj.Body}"
                    Text="When this is on, Saraj can click, type, scroll and open apps when you ask it to. It asks you first before sending, posting, buying, paying or deleting, and before using a terminal. It never types passwords or card and ID numbers, won't act in apps you hid from it, and can't control apps running as administrator." />
         <TextBlock Margin="0,0,0,6" Style="{StaticResource Saraj.Body}"
@@ -88,6 +106,14 @@
                   AutomationProperties.Name="Second check with a small Claude model before reviews">
             <TextBlock TextWrapping="Wrap" Text="Second check: before asking me to approve something, have a small Claude model compare it with what I asked (uses my Anthropic key)" />
         </CheckBox>
+        <CheckBox x:Name="KeepFocusBox" Style="{StaticResource Saraj.Check}" Margin="0,8,0,0"
+                  AutomationProperties.Name="Keep focus in Saraj">
+            <TextBlock TextWrapping="Wrap" Text="Keep focus in Saraj: if I'm typing in Saraj's panel, give the keyboard back to it after each action, and don't count my typing there as taking over" />
+        </CheckBox>
+        <TextBlock Text="Coding agent (optional)" Style="{StaticResource Saraj.Label}" FontWeight="SemiBold" Margin="0,12,0,2" />
+        <TextBlock Style="{StaticResource Saraj.Body}" Margin="0,0,0,4"
+                   Text="A command that hands a coding task to your coding agent, with {task} where the task goes, for example: wt.exe -d C:\code your-agent &quot;{task}&quot;. Saraj asks before each hand-off. Leave empty for none." />
+        <TextBox x:Name="HandOffBox" Style="{StaticResource Saraj.Field}" AutomationProperties.Name="Coding agent command" />
         <Grid Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -110,7 +136,33 @@
 
         <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
 
-        <TextBlock Text="Launch shortcut" Style="{StaticResource Saraj.Heading}" />
+        <TextBlock x:Name="InstructionsHeading" Text="Your instructions" Style="{StaticResource Saraj.Heading}" />
+        <TextBlock Margin="0,4,0,6" Style="{StaticResource Saraj.Body}"
+                   Text="Standing instructions Saraj follows in every session, after its own (which keep the safety rules first). For example: answer in Hindi; keep replies short; I use a German keyboard layout." />
+        <TextBox x:Name="InstructionsBox" Style="{StaticResource Saraj.Field}" AcceptsReturn="True" TextWrapping="Wrap"
+                 MinHeight="90" MaxHeight="220" MaxLength="4000" VerticalScrollBarVisibility="Auto"
+                 AutomationProperties.Name="Your standing instructions" />
+        <Button Margin="0,10,0,0" HorizontalAlignment="Left" Style="{StaticResource Saraj.PrimaryButton}"
+                Content="Save instructions" Click="OnSaveInstructions" />
+        <TextBlock x:Name="InstructionsNote" Margin="0,8,0,0" Style="{StaticResource Saraj.Body}" />
+
+        <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
+
+        <TextBlock x:Name="MemoryHeading" Text="Memory" Style="{StaticResource Saraj.Heading}" />
+        <TextBlock Margin="0,4,0,6" Style="{StaticResource Saraj.Body}"
+                   Text="Facts and preferences you asked Saraj to remember (say &quot;remember that…&quot; or &quot;forget…&quot;). They're kept on this PC, encrypted for your Windows account, and given to the AI provider at the start of each session. Saraj never remembers passwords, codes, or card or ID numbers." />
+        <ListBox x:Name="MemoryList" MinHeight="60" MaxHeight="200" SelectionMode="Extended"
+                 Background="{StaticResource Saraj.RaisedBrush}" Foreground="{StaticResource Saraj.TextBrush}"
+                 BorderBrush="{StaticResource Saraj.LineBrush}" AutomationProperties.Name="Things Saraj remembers" />
+        <WrapPanel Margin="0,10,0,0">
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="Forget selected" Click="OnForgetSelected" />
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="Forget everything…" Margin="8,0,0,0" Click="OnForgetAll" />
+        </WrapPanel>
+        <TextBlock x:Name="MemoryNote" Margin="0,8,0,0" Style="{StaticResource Saraj.Body}" />
+
+        <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
+
+        <TextBlock x:Name="ShortcutHeading" Text="Launch shortcut" Style="{StaticResource Saraj.Heading}" />
         <TextBlock Margin="0,4,0,6" Style="{StaticResource Saraj.Body}"
                    Text="Opens and hides the panel from any app. Shortcuts already used by Windows or another app on this PC can't be picked." />
         <StackPanel x:Name="HotkeyOptions" />
@@ -121,10 +173,18 @@
                 Style="{StaticResource Saraj.PrimaryButton}"
                 Content="Use this shortcut"
                 Click="OnApplyHotkey" />
+        <TextBlock Text="Or press your own" Style="{StaticResource Saraj.Label}" FontWeight="SemiBold" Margin="0,14,0,4" />
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource Saraj.PrimaryButton}" Content="Use it" Click="OnUseTypedShortcut"
+                    AutomationProperties.Name="Use the shortcut I pressed" />
+            <TextBox x:Name="ShortcutCapture" Style="{StaticResource Saraj.Field}" IsReadOnly="True" IsReadOnlyCaretVisible="True"
+                     PreviewKeyDown="OnCaptureShortcut" Text="Click here, then press the keys"
+                     AutomationProperties.Name="Press the shortcut you want" />
+        </DockPanel>
 
         <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
 
-        <TextBlock Text="Screen" Style="{StaticResource Saraj.Heading}" />
+        <TextBlock x:Name="ScreenHeading" Text="Screen" Style="{StaticResource Saraj.Heading}" />
         <TextBlock Margin="0,4,0,8" Style="{StaticResource Saraj.Body}"
                    Text="While Saraj is working, it sends at most one frame a second from one display: the one you're working on. Frames stay in memory and go only to the AI provider you choose." />
         <Grid>
@@ -175,7 +235,7 @@
 
         <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
 
-        <TextBlock Text="Voice" Style="{StaticResource Saraj.Heading}" />
+        <TextBlock x:Name="VoiceHeading" Text="Voice" Style="{StaticResource Saraj.Heading}" />
         <TextBlock Margin="0,4,0,8" Style="{StaticResource Saraj.Body}"
                    Text="Saraj listens only while the panel is open in voice mode. Muting, minimizing or locking the PC turns the microphone off. Audio goes only to the AI provider you choose and is never saved." />
         <TextBlock x:Name="MicPrivacyNote" Margin="0,0,0,8" Style="{StaticResource Saraj.Body}" Visibility="Collapsed" />
@@ -227,18 +287,38 @@
 
         <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
 
-        <TextBlock Text="Saraj's files" Style="{StaticResource Saraj.Heading}" />
-        <TextBlock x:Name="FolderText" Margin="0,4,0,0" Style="{StaticResource Saraj.Body}" />
-        <Button Margin="0,10,0,0"
-                HorizontalAlignment="Left"
-                Style="{StaticResource Saraj.PrimaryButton}"
-                Content="Open log folder"
-                Click="OnOpenLogFolder" />
+        <TextBlock x:Name="PrivacyHeading" Text="Privacy and logs" Style="{StaticResource Saraj.Heading}" />
+        <TextBlock x:Name="FolderText" Margin="0,4,0,6" Style="{StaticResource Saraj.Body}" />
+        <TextBlock Margin="0,0,0,6" Style="{StaticResource Saraj.Body}"
+                   Text="The logs include the activity log: actions, safety rules, reviews and your answers, pauses and stops. They never hold typed text, transcripts, keys or screen content." />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Keep logs for" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <ComboBox x:Name="RetentionPicker" Grid.Column="1" Margin="0,2" SelectionChanged="OnRetentionChanged"
+                      AutomationProperties.Name="How long to keep logs" />
+        </Grid>
+        <WrapPanel Margin="0,10,0,0">
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="View activity log" Click="OnViewActivity" />
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="Clear logs…" Margin="8,0,0,0" Click="OnClearLogs" />
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="Open log folder" Margin="8,0,0,0" Click="OnOpenLogFolder" />
+        </WrapPanel>
+        <TextBlock x:Name="PrivacyNote" Margin="0,8,0,0" Style="{StaticResource Saraj.Body}" />
 
         <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
 
-        <TextBlock Style="{StaticResource Saraj.Body}"
-                   Text="More settings arrive in milestone 8: an editor for your own standing instructions, action and model speed, keep focus, memory, text-only replies, and a full shortcut editor." />
+        <TextBlock x:Name="DiagnosticsHeading" Text="Diagnostics" Style="{StaticResource Saraj.Heading}" />
+        <TextBlock Margin="0,4,0,6" Style="{StaticResource Saraj.Body}"
+                   Text="Checks what Saraj needs: screen capture, the microphone, the shortcut, keys, input and UI Automation. The report holds no keys or personal content, so it's safe to paste into a bug report." />
+        <WrapPanel>
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="Run checks" Click="OnRunChecks" />
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="Copy report" Margin="8,0,0,0" Click="OnCopyReport" />
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="How Saraj works" Margin="8,0,0,0" Click="OnShowDemo" />
+        </WrapPanel>
+        <TextBox x:Name="DiagnosticsReport" Margin="0,10,0,0" Style="{StaticResource Saraj.Field}" IsReadOnly="True" TextWrapping="Wrap"
+                 FontFamily="Consolas" FontSize="12" Visibility="Collapsed" AutomationProperties.Name="Diagnostics report" />
         <TextBlock x:Name="VersionText" Margin="0,10,0,0" Style="{StaticResource Saraj.Body}" />
     </StackPanel>
     </ScrollViewer>

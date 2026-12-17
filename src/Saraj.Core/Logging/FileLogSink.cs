@@ -19,7 +19,7 @@ public sealed class FileLogSink : ILogSink, IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(retentionDays);
         this.directory = directory;
-        Directory.CreateDirectory(directory);
+        System.IO.Directory.CreateDirectory(directory);
         DeleteOldFiles(retentionDays, now ?? DateTimeOffset.Now);
     }
 
@@ -51,6 +51,44 @@ public sealed class FileLogSink : ILogSink, IDisposable
         }
     }
 
+    /// <summary>The folder the logs are in.</summary>
+    public string Directory => directory;
+
+    /// <summary>Deletes every log file now (the next line starts a new one). Returns how many were deleted.</summary>
+    public int Clear()
+    {
+        lock (gate)
+        {
+            writer?.Dispose();
+            writer = null;
+            var deleted = 0;
+            foreach (var file in System.IO.Directory.EnumerateFiles(directory, Prefix + "*" + Extension))
+            {
+                try
+                {
+                    File.Delete(file);
+                    deleted++;
+                }
+                catch (IOException)
+                {
+                    // Held open by another Saraj process; it goes when that one closes it.
+                }
+            }
+
+            return deleted;
+        }
+    }
+
+    /// <summary>Applies a new retention period now.</summary>
+    public void ApplyRetention(int retentionDays, DateTimeOffset? now = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(retentionDays);
+        lock (gate)
+        {
+            DeleteOldFiles(retentionDays, now ?? DateTimeOffset.Now);
+        }
+    }
+
     public void Dispose()
     {
         lock (gate)
@@ -63,7 +101,7 @@ public sealed class FileLogSink : ILogSink, IDisposable
     private void DeleteOldFiles(int retentionDays, DateTimeOffset now)
     {
         var cutoff = DateOnly.FromDateTime(now.LocalDateTime).AddDays(-retentionDays);
-        foreach (var file in Directory.EnumerateFiles(directory, Prefix + "*" + Extension))
+        foreach (var file in System.IO.Directory.EnumerateFiles(directory, Prefix + "*" + Extension))
         {
             var stamp = Path.GetFileNameWithoutExtension(file)[Prefix.Length..];
             if (DateOnly.TryParseExact(stamp, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)

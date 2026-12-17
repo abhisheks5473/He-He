@@ -28,6 +28,12 @@ public sealed class ActionSettings
 
     public ActionSpeed Speed { get; set; } = ActionSpeed.Balanced;
 
+    /// <summary>After acting in another app, give the keyboard back to Saraj's panel if you were typing there.</summary>
+    public bool KeepFocus { get; set; }
+
+    /// <summary>A command that hands a task to a coding agent, with {task} where the task goes; empty for none.</summary>
+    public string? HandOffCommand { get; set; }
+
     /// <summary>Resume by itself after you've left the mouse and keyboard alone for a few seconds. Off: wait for Continue.</summary>
     public bool AutoResume { get; set; }
 
@@ -42,6 +48,9 @@ public sealed class ActionSettings
     /// <summary>The live provider's coordinate convention (the turn-based provider always uses screenshot pixels).</summary>
     public CoordinateSpace LiveCoordinates { get; set; } = CoordinateSpace.Grid1000;
 
+    /// <summary>A copy to change and save, so the saved settings are replaced as a whole.</summary>
+    public ActionSettings Copy() => (ActionSettings)MemberwiseClone();
+
     public ActionSettings Normalize()
     {
         if (!Enum.IsDefined(Speed))
@@ -49,6 +58,7 @@ public sealed class ActionSettings
             Speed = ActionSpeed.Balanced;
         }
 
+        HandOffCommand = string.IsNullOrWhiteSpace(HandOffCommand) ? null : HandOffCommand.Trim();
         SecondCheckModel = string.IsNullOrWhiteSpace(SecondCheckModel) ? DefaultSecondCheckModel : SecondCheckModel.Trim();
         if (!Enum.IsDefined(LiveCoordinates))
         {
