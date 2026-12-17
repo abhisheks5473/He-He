@@ -41,6 +41,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Saraj badge: a saffron hexagon with a pointer. Also the drag handle. -->
@@ -124,6 +125,21 @@
                        Grid.ColumnSpan="4"
                        Margin="3,8,0,2"
                        Style="{StaticResource Saraj.Body}"
+                       Visibility="Collapsed" />
+
+            <!-- The last thing you said and Saraj's reply. The floating answer overlay comes in milestone 7. -->
+            <TextBlock x:Name="Reply"
+                       Grid.Row="2"
+                       Grid.Column="1"
+                       Grid.ColumnSpan="4"
+                       Margin="3,6,0,2"
+                       MaxHeight="220"
+                       TextWrapping="Wrap"
+                       TextTrimming="CharacterEllipsis"
+                       Foreground="{StaticResource Saraj.TextBrush}"
+                       FontSize="14"
+                       AutomationProperties.Name="Conversation"
+                       AutomationProperties.LiveSetting="Polite"
                        Visibility="Collapsed" />
         </Grid>
     </Border>

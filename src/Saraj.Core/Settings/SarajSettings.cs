@@ -1,3 +1,4 @@
+using Saraj.Core.Agent;
 using Saraj.Core.Audio;
 using Saraj.Core.Capture;
 using Saraj.Core.Hotkeys;
@@ -38,11 +39,15 @@ public sealed class SarajSettings
     /// <summary>Microphone, echo cancellation, end-of-speech pause and the opt-in snap.</summary>
     public VoiceSettings Voice { get; set; } = new();
 
+    /// <summary>Which AI provider and model to use. Keys live in Windows Credential Manager, not here.</summary>
+    public ProviderSettings Provider { get; set; } = new();
+
     /// <summary>Fills in missing sections and brings hand-edited values into range.</summary>
     public SarajSettings Normalize()
     {
         Capture = (Capture ?? new CaptureSettings()).Normalize();
         Voice = (Voice ?? new VoiceSettings()).Normalize();
+        Provider = (Provider ?? new ProviderSettings()).Normalize();
         return this;
     }
 }

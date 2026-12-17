@@ -1,0 +1,5 @@
+{ "serverContent": { "modelTurn": { "parts": [
+  { "inlineData": { "mimeType": "audio/pcm;rate=24000", "data": "AQIDBA==" } },
+  { "text": "thinking about it", "thought": true },
+  { "inlineData": { "mimeType": "audio/pcm", "data": "BQY=" } }
+] } } }

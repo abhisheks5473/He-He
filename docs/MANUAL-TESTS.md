@@ -92,6 +92,31 @@ Saraj hears you and can be talked over, but doesn't send audio anywhere or act o
 | 3.19 | With no microphone at all (or one disabled in Sound settings), open the panel and type a request. | Typing works. Voice mode explains that no microphone was found. |
 | 3.20 | After these tests, look in `%APPDATA%\Saraj` and `%LOCALAPPDATA%\Saraj`. | Only `settings.json` and `logs`. No audio files. The logs have no transcripts. |
 
+## Milestone 4: model connection
+
+These tests need your own Gemini API key (and, for 4.15–4.17, an Anthropic key). Saraj can answer questions about your screen but can't act yet (milestone 5). Each spoken minute costs a little. The README has rough prices. Keep a notepad of the reply delays from the log: they go in the README as Saraj's measured latency.
+
+| # | Steps | Expected |
+|---|---|---|
+| 4.1 | Open **Settings → Connection**. | Provider: Gemini Live. Live model `gemini-live-1`, screen detail High, Claude model `claude-opus-5-5`. Both key lines say "No key saved". |
+| 4.2 | Paste your Gemini key into the Gemini box and choose **Save key**. | The box empties. The line says "A key is saved". Windows Credential Manager (Control Panel → Credential Manager → Windows Credentials) shows a generic credential named `Saraj:gemini-api-key`. `settings.json` and the logs don't contain the key. |
+| 4.3 | Type `hello` in the Gemini box and choose **Save key**. | "That doesn't look like an API key…". Nothing changes. |
+| 4.4 | Choose **Test connection**. | "✓ Connected to gemini-live-1 in N ms…". Record N. The log says whether it used a short-lived token or the key header. |
+| 4.5 | Open the panel, type `What app is in front of you, and what does it show?` and press Enter. | "You  …" appears under the status, then Saraj answers aloud and in text ("Saraj  …") about your real screen. The status shows "Reply started after X s". |
+| 4.6 | Switch to voice (Ctrl+D) and ask out loud: `What's the title of the window I'm looking at?` | A spoken answer that matches the screen. The log has "Reply started N ms after you finished." |
+| 4.7 | Ask a question that needs a long answer, and start talking over it after a few words. | Saraj's voice stops at once and it answers the new words. |
+| 4.8 | While in voice mode, type a follow-up into the box. | It goes into the same conversation (Saraj remembers what you just said). |
+| 4.9 | Ask 10 short questions, by voice or typing, over a few minutes. Close the panel. | The log has a "Reply delay so far: median …, 90th percentile …" line and a "Live usage" line with token counts. Record both. |
+| 4.10 | Hide Notepad (Settings → Screen), open it with some text, and ask Saraj what Notepad says. | Saraj says it can't see that window (it's covered). |
+| 4.11 | Open the panel, ask a question, then stay silent with the panel open for 3½ minutes. | The status says the session paused after 3 quiet minutes. Speaking or typing starts a new session. |
+| 4.12 | Start a session, then lock Windows (Win+L) for 10 seconds and unlock. | The log says the session ended when Windows locked. The next question starts a new session. |
+| 4.13 | Start a session, turn Wi-Fi off for 30 seconds, then back on. | Within about 25 seconds the status says "Reconnecting…". Saraj retries three times over about 4 seconds, so with Wi-Fi still off it then says the connection was lost. Once Wi-Fi is back, asking again starts a new session. (A shorter drop, such as a Wi-Fi hand-over, shows "Reconnected." and the conversation carries on.) |
+| 4.14 | In Settings choose **Remove** for the Gemini key, then ask a question in the panel. | The panel says to add your Gemini key, with an **Open Settings** link that opens Settings. The credential is gone from Credential Manager. |
+| 4.15 | Choose provider **Claude**, save your Anthropic key, choose **Save connection settings**, then **Test connection**. | "✓ Anthropic accepted the key and offers claude-opus-5-5…". |
+| 4.16 | In the panel type `What's on my screen?`. | "Looking at your screen…", "Thinking…", then a text answer about your screen and "Answered in X s". Record X. Voice mode says it needs Gemini Live. |
+| 4.17 | Put a nonsense model name in **Claude model**, save, and ask again. | A clear message that the model wasn't found, with an Open Settings link. Restore `claude-opus-5-5`. |
+| 4.18 | After these tests, look in `%APPDATA%\Saraj` and `%LOCALAPPDATA%\Saraj`. | Only `settings.json` and `logs`. The logs contain no transcripts, typed text or keys. |
+
 ## Results
 
 | Date | Milestone | Windows build | Scaling / monitors | Passed | Failed (numbers and notes) | Tester |

@@ -12,6 +12,67 @@
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="22,20,22,22">
 
+        <TextBlock Text="Connection" Style="{StaticResource Saraj.Heading}" />
+        <TextBlock Margin="0,4,0,8" Style="{StaticResource Saraj.Body}"
+                   Text="Saraj uses your own API key. Keys are kept in Windows Credential Manager for your account on this PC, never in Saraj's files or logs, and go only to the provider they belong to." />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Text="Provider" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <ComboBox x:Name="ProviderPicker" Grid.Row="0" Grid.Column="1" Margin="0,2"
+                      AutomationProperties.Name="AI provider" SelectionChanged="OnProviderChanged" />
+            <TextBlock Grid.Row="1" Text="Live model" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <TextBox x:Name="LiveModelBox" Grid.Row="1" Grid.Column="1" Margin="0,6,0,2" Style="{StaticResource Saraj.Field}"
+                     AutomationProperties.Name="Live model name" />
+            <TextBlock Grid.Row="2" Text="Screen detail" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <ComboBox x:Name="DetailPicker" Grid.Row="2" Grid.Column="1" Margin="0,6,0,2"
+                      AutomationProperties.Name="Screen detail sent to the live model" />
+            <TextBlock Grid.Row="3" Text="Reply voice" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <TextBox x:Name="VoiceNameBox" Grid.Row="3" Grid.Column="1" Margin="0,6,0,2" Style="{StaticResource Saraj.Field}"
+                     AutomationProperties.Name="Reply voice name, blank for the model default"
+                     ToolTip="A voice name the provider offers, such as Kore or Puck. Leave blank for the default." />
+            <TextBlock Grid.Row="4" Text="Claude model" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <TextBox x:Name="ClaudeModelBox" Grid.Row="4" Grid.Column="1" Margin="0,6,0,2" Style="{StaticResource Saraj.Field}"
+                     AutomationProperties.Name="Claude model name" />
+        </Grid>
+
+        <TextBlock Text="Gemini API key" Style="{StaticResource Saraj.Label}" FontWeight="SemiBold" Margin="0,14,0,0" />
+        <TextBlock x:Name="GeminiKeyState" Margin="0,2,0,4" Style="{StaticResource Saraj.Body}" />
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource Saraj.PrimaryButton}" Content="Remove" Click="OnRemoveGeminiKey"
+                    AutomationProperties.Name="Remove the saved Gemini key" />
+            <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource Saraj.PrimaryButton}" Content="Save key" Click="OnSaveGeminiKey"
+                    AutomationProperties.Name="Save the Gemini key" />
+            <PasswordBox x:Name="GeminiKeyBox" Style="{StaticResource Saraj.SecretField}" AutomationProperties.Name="Gemini API key" />
+        </DockPanel>
+
+        <TextBlock Text="Anthropic API key" Style="{StaticResource Saraj.Label}" FontWeight="SemiBold" Margin="0,12,0,0" />
+        <TextBlock x:Name="ClaudeKeyState" Margin="0,2,0,4" Style="{StaticResource Saraj.Body}" />
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource Saraj.PrimaryButton}" Content="Remove" Click="OnRemoveClaudeKey"
+                    AutomationProperties.Name="Remove the saved Anthropic key" />
+            <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{StaticResource Saraj.PrimaryButton}" Content="Save key" Click="OnSaveClaudeKey"
+                    AutomationProperties.Name="Save the Anthropic key" />
+            <PasswordBox x:Name="ClaudeKeyBox" Style="{StaticResource Saraj.SecretField}" AutomationProperties.Name="Anthropic API key" />
+        </DockPanel>
+
+        <WrapPanel Margin="0,12,0,0">
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="Save connection settings" Click="OnSaveConnection" />
+            <Button x:Name="TestConnectionButton" Style="{StaticResource Saraj.PrimaryButton}" Content="Test connection" Margin="8,0,0,0" Click="OnTestConnection" />
+        </WrapPanel>
+        <TextBlock x:Name="ConnectionNote" Margin="0,8,0,0" Style="{StaticResource Saraj.Body}" />
+
+        <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
+
         <TextBlock Text="Launch shortcut" Style="{StaticResource Saraj.Heading}" />
         <TextBlock Margin="0,4,0,6" Style="{StaticResource Saraj.Body}"
                    Text="Opens and hides the panel from any app. Shortcuts already used by Windows or another app on this PC can't be picked." />
@@ -136,7 +197,7 @@
         <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
 
         <TextBlock Style="{StaticResource Saraj.Body}"
-                   Text="More settings arrive in milestone 8: custom instructions, action and model speed, keep focus, memory, text-only replies, and a full shortcut editor." />
+                   Text="More settings arrive in milestone 8: an editor for your own standing instructions, action and model speed, keep focus, memory, text-only replies, and a full shortcut editor." />
         <TextBlock x:Name="VersionText" Margin="0,10,0,0" Style="{StaticResource Saraj.Body}" />
     </StackPanel>
     </ScrollViewer>

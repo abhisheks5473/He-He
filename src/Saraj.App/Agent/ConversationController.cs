@@ -1,0 +1,623 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Net.Http;
+using Saraj.Core.Agent;
+using Saraj.Core.Audio;
+using Saraj.Core.Logging;
+using Saraj.Core.Settings;
+using Saraj.Platform.Audio;
+using Saraj.Platform.Capture;
+using Saraj.Platform.Security;
+using Saraj.Platform.Session;
+using Saraj.Providers.Claude;
+using Saraj.Providers.Gemini;
+using Saraj.Providers.Transport;
+
+namespace Saraj.App.Agent;
+
+/// <summary>What the panel should show about the conversation.</summary>
+/// <param name="Status">A short line about the connection, or a problem.</param>
+/// <param name="IsProblem">True when something needs the user's attention.</param>
+/// <param name="NeedsSettings">True when the fix is in Settings → Connection.</param>
+internal sealed record ConversationView(string Status, string? You, string? Saraj, bool IsProblem = false, bool NeedsSettings = false);
+
+/// <summary>
+/// Runs the conversation with the chosen provider. On the live provider, one session carries both voice and typing:
+/// microphone audio (through the echo gate), screen frames (at most one a second, unchanged frames skipped) and
+/// typed text go out; reply audio is played and transcripts are shown. The session starts when you start voice or
+/// send text, and ends when the panel closes, Windows locks, or after a few minutes of quiet.
+/// On the turn-based provider, each typed question goes with a fresh screenshot and the reply is shown as text.
+/// </summary>
+internal sealed class ConversationController : IAsyncDisposable
+{
+    /// <summary>A session with no speech, typing or reply for this long is closed to save cost.</summary>
+    public static readonly TimeSpan QuietLimit = TimeSpan.FromMinutes(3);
+
+    /// <summary>Microphone audio kept while connecting, so the words that start a session aren't lost.</summary>
+    private const int ConnectingPreRollBytes = 16000 * 2 * 6;
+
+    /// <summary>Audio kept with no session, so the start of the words that wake one up is sent too.</summary>
+    private const int IdlePreRollBytes = 16000 * 2 / 2;
+
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
+
+    private readonly Func<SarajSettings> settings;
+    private readonly Func<bool> voiceWanted;
+    private readonly VoiceEngine voice;
+    private readonly ScreenStreamer streamer;
+    private readonly EchoGate echoGate = new();
+    private readonly TranscriptLog transcript = new();
+    private readonly LatencyTracker latency = new();
+    private readonly Stopwatch clock = Stopwatch.StartNew();
+    private readonly Lock gate = new();
+    private readonly Lock preRollGate = new();
+    private readonly List<byte[]> preRoll = [];
+    private readonly Timer quietTimer;
+    private readonly GeminiKeyEndpoint geminiEndpoint;
+    private GeminiLiveSession? live;
+    private Task? starting;
+    private ClaudeTurnSession? turns;
+    private int preRollBytes;
+    private bool locked;
+    private UsageReport? lastUsage;
+    private int usageReports;
+    private string? status;
+
+    /// <param name="voiceWanted">True when the panel is listening (not a Settings microphone test).</param>
+    public ConversationController(Func<SarajSettings> settings, VoiceEngine voice, SessionWatcher session, Func<bool> voiceWanted)
+    {
+        this.settings = settings;
+        this.voiceWanted = voiceWanted;
+        this.voice = voice;
+        streamer = new ScreenStreamer(() => settings().Capture);
+        streamer.FrameSent += (_, frame) => live?.SendFrame(frame.Jpeg);
+        geminiEndpoint = new GeminiKeyEndpoint(() => ReadKey(SecretKind.GeminiApiKey), Http);
+        quietTimer = new Timer(_ => OnQuiet(), null, Timeout.Infinite, Timeout.Infinite);
+
+        voice.AudioCaptured += OnAudioCaptured;
+        voice.StateChanged += OnVoiceStateChanged;
+        voice.SpeechStarted += OnSpeechStarted;
+        voice.SpeechEnded += OnSpeechEnded;
+        session.LockChanged += (_, isLocked) => OnLockChanged(isLocked);
+        locked = session.IsLocked;
+    }
+
+    /// <summary>Raised on a background thread whenever there is something new to show.</summary>
+    public event EventHandler<ConversationView>? Updated;
+
+    public ProviderKind Provider => settings().Provider.Provider;
+
+    public bool IsLive => live is { State: LiveSessionState.Live or LiveSessionState.Reconnecting or LiveSessionState.Connecting };
+
+    public LatencySummary? Latency => latency.Summary();
+
+    /// <summary>Starts a live session if one isn't running. Does nothing on the turn-based provider.</summary>
+    public Task EnsureLiveAsync()
+    {
+        if (Provider != ProviderKind.GeminiLive || locked)
+        {
+            return Task.CompletedTask;
+        }
+
+        lock (gate)
+        {
+            if (live is not null)
+            {
+                return starting ?? Task.CompletedTask;
+            }
+
+            starting = StartLiveAsync();
+            return starting;
+        }
+    }
+
+    /// <summary>You typed something and pressed Enter.</summary>
+    public async Task SendTextAsync(string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        lock (transcript)
+        {
+            transcript.AddTyped(text);
+        }
+        if (Provider == ProviderKind.ClaudeTurns)
+        {
+            await AskClaudeAsync(text);
+            return;
+        }
+
+        if (live is null)
+        {
+            Publish("Connecting…");
+        }
+
+        await EnsureLiveAsync();
+        var session = live;
+        if (session is null)
+        {
+            return; // The reason is already on show.
+        }
+
+        await voice.EnsureSpeakerAsync();
+        latency.UserFinished(clock.Elapsed);
+        session.SendText(text);
+        ResetQuietTimer();
+        Publish("Thinking…");
+    }
+
+    /// <summary>The panel closed: end the session so nothing streams in the background.</summary>
+    public Task PanelHiddenAsync() => CloseLiveAsync("Session ended when the panel closed.");
+
+    /// <summary>Provider, model or key changed: the next question starts a fresh session with them.</summary>
+    public async Task RestartAsync()
+    {
+        turns?.Dispose();
+        turns = null;
+        await CloseLiveAsync("Connection settings changed. The next question starts a new session.");
+    }
+
+    /// <summary>
+    /// Checks the chosen provider with the saved key: a live session that opens and closes at once (no audio or
+    /// screen sent), or a model lookup on the turn-based provider. Returns a sentence for the user.
+    /// </summary>
+    public async Task<(bool Ok, string Message)> TestAsync()
+    {
+        var provider = settings().Provider;
+        var watch = Stopwatch.StartNew();
+        if (provider.Provider == ProviderKind.ClaudeTurns)
+        {
+            var key = ReadKey(SecretKind.AnthropicApiKey);
+            if (key is null)
+            {
+                return (false, "No Anthropic key saved yet.");
+            }
+
+            try
+            {
+                var model = await ClaudeClientFactory.Create(key).Models.Retrieve(provider.ClaudeModel);
+                return (true, $"Anthropic accepted the key and offers {model.ID} ({watch.ElapsedMilliseconds} ms). No tokens were used.");
+            }
+            catch (Anthropic.Exceptions.AnthropicApiException ex)
+            {
+                return (false, ClaudeTurnSession.Describe(ex).Message);
+            }
+            catch (HttpRequestException)
+            {
+                return (false, "Couldn't reach Anthropic. Check your internet connection.");
+            }
+        }
+
+        if (ReadKey(SecretKind.GeminiApiKey) is null)
+        {
+            return (false, "No Gemini key saved yet.");
+        }
+
+        var options = new GeminiLiveOptions { Model = provider.LiveModel, Voice = provider.LiveVoice, FrameDetail = provider.FrameDetail, SystemInstruction = "Connection test." };
+        await using var session = new GeminiLiveSession(options, geminiEndpoint, () => new WebSocketTransport());
+        try
+        {
+            await session.StartAsync();
+            var ms = watch.ElapsedMilliseconds;
+            await session.CloseAsync();
+            return (true, $"Connected to {provider.LiveModel} in {ms} ms and closed again. Nothing from your screen or microphone was sent.");
+        }
+        catch (LiveSessionException ex)
+        {
+            return (false, ex.Ended.Message + (ex.Ended.Detail is null ? "" : $" ({ex.Ended.Detail})"));
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        voice.AudioCaptured -= OnAudioCaptured;
+        voice.StateChanged -= OnVoiceStateChanged;
+        voice.SpeechStarted -= OnSpeechStarted;
+        voice.SpeechEnded -= OnSpeechEnded;
+        await CloseLiveAsync(null);
+        await streamer.DisposeAsync();
+        await quietTimer.DisposeAsync();
+        turns?.Dispose();
+    }
+
+    private async Task StartLiveAsync()
+    {
+        var all = settings();
+        var provider = all.Provider;
+        var options = new GeminiLiveOptions
+        {
+            Model = provider.LiveModel,
+            Voice = provider.LiveVoice,
+            FrameDetail = provider.FrameDetail,
+            SilenceDurationMs = all.Voice.EndOfSpeechMs,
+            SystemInstruction = StandingInstructions.Build(StandingInstructions.Abilities.SeeAndTalk, provider.CustomInstructions, DateTimeOffset.Now),
+        };
+        var session = new GeminiLiveSession(options, geminiEndpoint, () => new WebSocketTransport());
+        session.AudioReceived += OnReplyAudio;
+        session.Transcript += OnTranscript;
+        session.Interrupted += OnInterrupted;
+        session.TurnComplete += OnTurnComplete;
+        session.ToolCallRequested += OnToolCall;
+        session.Usage += OnUsage;
+        session.StateChanged += OnLiveStateChanged;
+        session.Ended += OnLiveEnded;
+        live = session;
+        lastUsage = null;
+        usageReports = 0;
+        Publish("Connecting…");
+
+        try
+        {
+            await session.StartAsync();
+        }
+        catch (LiveSessionException ex)
+        {
+            Log.Warn($"Live session didn't start: {ex.Ended.Reason} {ex.Ended.Detail}");
+            lock (gate)
+            {
+                live = null;
+                starting = null;
+            }
+
+            ClearPreRoll();
+            await session.DisposeAsync();
+            Publish(ex.Ended.Message, problem: true, needsSettings: ex.Ended.Reason is SessionEndReason.NotAuthorized or SessionEndReason.Rejected);
+            return;
+        }
+
+        streamer.Start();
+        if (voice.State == VoiceState.Listening)
+        {
+            Publish("Live. Speak or type; Saraj sees your screen.");
+        }
+
+        ResetQuietTimer();
+        lock (gate)
+        {
+            starting = null;
+        }
+    }
+
+    private async Task CloseLiveAsync(string? message)
+    {
+        GeminiLiveSession? session;
+        lock (gate)
+        {
+            session = live;
+        }
+
+        if (session is not null)
+        {
+            if (starting is { } pending)
+            {
+                await pending;
+                if (!ReferenceEquals(live, session))
+                {
+                    return; // It never started; its reason is already on show.
+                }
+            }
+
+            await session.CloseAsync();
+            if (message is not null)
+            {
+                Publish(message);
+            }
+        }
+    }
+
+    private async Task AskClaudeAsync(string text)
+    {
+        var key = ReadKey(SecretKind.AnthropicApiKey);
+        if (key is null)
+        {
+            Publish("Add your Anthropic API key in Settings → Connection to use Claude.", problem: true, needsSettings: true);
+            return;
+        }
+
+        var provider = settings().Provider;
+        turns ??= new ClaudeTurnSession(
+            ClaudeClientFactory.Create(key),
+            new ClaudeTurnOptions
+            {
+                Model = provider.ClaudeModel,
+                SystemInstruction = StandingInstructions.Build(StandingInstructions.Abilities.SeeAndTalk, provider.CustomInstructions, DateTimeOffset.Now),
+            });
+
+        Publish("Looking at your screen…");
+        latency.UserFinished(clock.Elapsed);
+        var frame = locked ? null : await streamer.CaptureNowAsync();
+        Publish("Thinking…");
+        try
+        {
+            var reply = await turns.AskAsync(text, frame?.Jpeg);
+            var ms = latency.ReplyStarted(clock.Elapsed);
+            lock (transcript)
+            {
+                transcript.AddReply(reply.CutShort ? reply.Text + " …" : reply.Text);
+            }
+
+            Publish(ms is null ? "Ready." : $"Answered in {ms / 1000:0.0} s.");
+        }
+        catch (LiveSessionException ex)
+        {
+            latency.Cancel();
+            Log.Warn($"Claude turn failed: {ex.Ended.Reason} {ex.Ended.Detail}");
+            Publish(ex.Ended.Message, problem: true, needsSettings: ex.Ended.Reason is SessionEndReason.NotAuthorized or SessionEndReason.Rejected);
+        }
+    }
+
+    private void OnAudioCaptured(object? sender, byte[] pcm)
+    {
+        var session = live;
+        lock (preRollGate)
+        {
+            if (session is not { State: LiveSessionState.Live })
+            {
+                // Keep a little audio while there's no session (speaking wakes one), more while one connects.
+                // During a reconnect audio is dropped: the provider resumes from what it already heard.
+                if (session is null || session.State is LiveSessionState.Idle or LiveSessionState.Connecting)
+                {
+                    var limit = session is null ? IdlePreRollBytes : ConnectingPreRollBytes;
+                    preRoll.Add(pcm);
+                    preRollBytes += pcm.Length;
+                    while (preRollBytes > limit && preRoll.Count > 1)
+                    {
+                        preRollBytes -= preRoll[0].Length;
+                        preRoll.RemoveAt(0);
+                    }
+                }
+
+                return;
+            }
+
+            foreach (var held in preRoll)
+            {
+                session.SendAudio(held);
+            }
+
+            ClearPreRollLocked();
+        }
+
+        echoGate.Enabled = !voice.EchoCancelled;
+        foreach (var chunk in echoGate.Process(pcm, voice.IsPlaying, voice.IsSpeaking))
+        {
+            session.SendAudio(chunk);
+        }
+    }
+
+    private void OnVoiceStateChanged(object? sender, VoiceState state)
+    {
+        switch (state)
+        {
+            case VoiceState.Listening when !voiceWanted():
+                break;
+            case VoiceState.Listening when Provider == ProviderKind.GeminiLive:
+                _ = EnsureLiveAsync();
+                break;
+            case VoiceState.Listening:
+                Publish("Voice needs Gemini Live. With Claude, type your question.");
+                break;
+            case VoiceState.Muted or VoiceState.Off or VoiceState.Unavailable:
+                ClearPreRoll();
+                live?.EndAudioStream();
+                break;
+        }
+    }
+
+    private void OnSpeechStarted(object? sender, EventArgs e)
+    {
+        latency.Cancel();
+        ResetQuietTimer();
+        if (live is null && voice.State == VoiceState.Listening && voiceWanted() && Provider == ProviderKind.GeminiLive)
+        {
+            // The session was closed for quiet; speaking picks it up again, and the pre-roll keeps your first words.
+            _ = EnsureLiveAsync();
+        }
+    }
+
+    private void OnSpeechEnded(object? sender, EventArgs e)
+    {
+        if (live is not { State: LiveSessionState.Live })
+        {
+            return;
+        }
+
+        // The detector reports the end once the pause has lasted; your words ended that long before.
+        latency.UserFinished(clock.Elapsed - TimeSpan.FromMilliseconds(settings().Voice.EndOfSpeechMs));
+        Publish("Thinking…");
+    }
+
+    private void OnReplyAudio(object? sender, AudioChunk chunk)
+    {
+        NoteReplyStarted();
+        voice.Play(chunk.Pcm16, chunk.SampleRate);
+        ResetQuietTimer();
+    }
+
+    private void OnTranscript(object? sender, TranscriptPiece piece)
+    {
+        lock (transcript)
+        {
+            transcript.Add(piece);
+        }
+
+        if (piece.Speaker == Speaker.Saraj && !voice.HasSpeaker)
+        {
+            NoteReplyStarted();
+        }
+
+        ResetQuietTimer();
+        Publish(null);
+    }
+
+    private void OnInterrupted(object? sender, EventArgs e)
+    {
+        voice.InterruptPlayback();
+        lock (transcript)
+        {
+            transcript.EndTurn();
+        }
+    }
+
+    private void OnTurnComplete(object? sender, EventArgs e)
+    {
+        lock (transcript)
+        {
+            transcript.EndTurn();
+        }
+
+        ResetQuietTimer();
+    }
+
+    private void OnToolCall(object? sender, ToolCall call)
+    {
+        // No tools are offered until milestone 5; answer anything unexpected so the model doesn't wait.
+        Log.Warn($"Live: unexpected tool call {call.Name}; answered as unavailable.");
+        live?.SendToolResult(new ToolResult(call.Id, call.Name, new Dictionary<string, object?> { ["error"] = "Actions aren't available in this version of Saraj." }));
+    }
+
+    private void OnUsage(object? sender, UsageReport usage)
+    {
+        lastUsage = usage;
+        usageReports++;
+    }
+
+    private void OnLiveStateChanged(object? sender, LiveSessionState state)
+    {
+        if (state == LiveSessionState.Reconnecting)
+        {
+            Publish("Reconnecting…");
+        }
+        else if (state == LiveSessionState.Live && sender is GeminiLiveSession { Connections: > 1 })
+        {
+            Publish("Reconnected.");
+        }
+    }
+
+    private void OnLiveEnded(object? sender, SessionEnded ended)
+    {
+        if (sender is not GeminiLiveSession session)
+        {
+            return;
+        }
+
+        lock (gate)
+        {
+            if (ReferenceEquals(live, session))
+            {
+                live = null;
+            }
+        }
+
+        quietTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        latency.Cancel();
+        ClearPreRoll();
+        voice.InterruptPlayback();
+        _ = streamer.StopAsync();
+        if (lastUsage is { } usage)
+        {
+            Log.Info($"Live usage ({usageReports} reports, last): prompt {usage.PromptTokens}, response {usage.ResponseTokens}, total {usage.TotalTokens} tokens; " +
+                $"prompt by kind {string.Join(", ", usage.PromptByModality.Select(p => $"{p.Key} {p.Value}"))}.");
+        }
+
+        if (latency.Summary() is { } summary)
+        {
+            Log.Info($"Reply delay so far: median {summary.MedianMs:0} ms, 90th percentile {summary.P90Ms:0} ms, best {summary.BestMs:0} ms, worst {summary.WorstMs:0} ms over {summary.Count} replies.");
+        }
+
+        _ = session.DisposeAsync().AsTask();
+        if (ended.Reason != SessionEndReason.Closed)
+        {
+            Publish(ended.Message, problem: ended.Reason is not SessionEndReason.Idle, needsSettings: ended.Reason is SessionEndReason.NotAuthorized or SessionEndReason.Rejected);
+        }
+    }
+
+    private void OnLockChanged(bool isLocked)
+    {
+        locked = isLocked;
+        streamer.SetPaused(PauseReasons.Locked, isLocked);
+        if (isLocked)
+        {
+            _ = CloseLiveAsync("Session ended when Windows locked.");
+        }
+    }
+
+    private void OnQuiet()
+    {
+        if (live is null || voice.IsPlaying || voice.IsSpeaking)
+        {
+            ResetQuietTimer();
+            return;
+        }
+
+        Log.Info("Live: closing after a quiet spell.");
+        _ = CloseLiveAsync(voice.State == VoiceState.Listening
+            ? "Paused after 3 quiet minutes to save cost. Start talking to pick up again."
+            : "Session closed after 3 quiet minutes. Type to start again.");
+    }
+
+    private void NoteReplyStarted()
+    {
+        if (latency.ReplyStarted(clock.Elapsed) is { } ms)
+        {
+            Log.Info($"Reply started {ms:0} ms after you finished.");
+            Publish($"Reply started after {ms / 1000:0.0} s.");
+        }
+    }
+
+    private void ResetQuietTimer()
+    {
+        if (live is not null)
+        {
+            quietTimer.Change(QuietLimit, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    private void ClearPreRoll()
+    {
+        lock (preRollGate)
+        {
+            ClearPreRollLocked();
+        }
+    }
+
+    private void ClearPreRollLocked()
+    {
+        preRoll.Clear();
+        preRollBytes = 0;
+    }
+
+    private void Publish(string? newStatus, bool problem = false, bool needsSettings = false)
+    {
+        if (newStatus is not null)
+        {
+            status = newStatus;
+        }
+
+        string? you;
+        string? saraj;
+        lock (transcript)
+        {
+            you = transcript.Last(Speaker.User);
+            saraj = transcript.Last(Speaker.Saraj);
+        }
+
+        Updated?.Invoke(this, new ConversationView(status ?? "", you, saraj, problem, needsSettings));
+    }
+
+    private static string? ReadKey(SecretKind kind)
+    {
+        try
+        {
+            return CredentialStore.Read(kind);
+        }
+        catch (Win32Exception ex)
+        {
+            Log.Error("Couldn't read the API key from Windows Credential Manager.", ex);
+            return null;
+        }
+    }
+}

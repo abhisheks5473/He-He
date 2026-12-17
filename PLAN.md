@@ -40,7 +40,7 @@ What the current docs say (ai.google.dev Live API pages, read 2026-12-17):
 - **Voice detection:** automatic on the server, with adjustable start and end sensitivity, prefix padding and silence length (default about 800 ms). If you talk over the model, the server cancels its reply and sends `interrupted`. Detection can also be turned off and driven from the client.
 - **Function calling:** `NON_BLOCKING` (asynchronous) is the default on `gemini-live-1`. Each tool response can be scheduled as `INTERRUPT`, `WHEN_IDLE` or `SILENT`. The docs contradict each other on when cancellations are sent, so Saraj treats any `interrupted` as "cancel everything still pending".
 - **Session limits:** audio+video sessions end after **2 minutes** unless context-window compression (`slidingWindow`) is on. With it on, there is no duration limit. One connection lasts about 60 minutes. A `goAway` message arrives about 3 minutes before the end, and the session continues on a new connection through a resumption handle. After 120 seconds with no client input, the server closes the session.
-- **Auth:** the docs recommend short-lived ephemeral tokens for client apps (`POST /v1beta/auth_tokens`, then `BidiGenerateContentConstrained`). Saraj will make one token per session on your own PC from your stored key. The long-lived key is then used for only one HTTPS call per session and never appears in a WebSocket URL.
+- **Auth:** the docs recommend short-lived ephemeral tokens for client apps (`POST /v1beta/auth_tokens`, then `BidiGenerateContentConstrained`). Saraj will make one token per session on your own PC from your stored key. The long-lived key is then used for only one HTTPS call per session and never appears in a WebSocket URL. *M4: Saraj makes one single-use token per connection (reconnections included). Google's SDK documents tokens for `v1alpha` only, so if the `v1beta` token call fails for a reason other than a refused key, a busy service or no network, Saraj connects with the key in the `x-goog-api-key` header instead, still never in a URL. Details in [docs/PROTOCOL-NOTES.md](docs/PROTOCOL-NOTES.md).*
 - **Price** (pricing page, 2026-12-17, `gemini-live-1`): per 1M tokens, input text $0.75, audio $3.00 (about $0.005/min), image/video $1.00 (about $0.015/min at 1 FPS); output text $4.50, audio $12.00 (about $0.018/min). **Rough floor: about $1.20 an hour** for streaming screen and mic, before the model's replies and context growth. The real figure will be measured from `usageMetadata`. A free tier exists, but its data "may be used to improve" the provider's products, so the README will recommend a paid key for privacy.
 
 **Why this is the default:** it is the only option found that officially takes live audio *and* live screen frames *and* returns tool calls in the same stream, with barge-in and long sessions.
@@ -457,10 +457,11 @@ After each milestone: run all tests, update FEATURES-CHECKLIST.md, commit with a
 | Microsoft.Windows.CsWin32 | Win32 P/Invoke generation | MIT |
 | ~~Vortice.Direct3D11 (if needed)~~ | Direct3D device for capture. *Not needed (M2): two small interop calls do it.* | MIT |
 | ~~WebRtcVadSharp, or Silero VAD on ONNX Runtime~~ | Local voice detector. *Not used (M3): Saraj's own small detector (level above the noise floor plus a speech-band check) passes the synthetic tests. Silero stays the fallback if real-world testing shows false triggers.* | MIT |
-| Anthropic (official C# SDK) | Turn-based provider | MIT |
+| Anthropic (official C# SDK) | Turn-based provider. *M4: version 13.22.0; its license is Apache-2.0, not MIT as first listed.* | Apache-2.0 |
+| Microsoft.AspNetCore.App (framework reference, tests only) | *M4: a local Kestrel WebSocket server for the transport tests. Part of .NET; not shipped with Saraj.* | MIT |
 | xUnit | Tests | Apache-2.0 |
 
-FluentAssertions is avoided because its v8 license is commercial. The Gemini Live client is written directly on `ClientWebSocket` against the published protocol. Google's .NET SDK gets a look in milestone 4, and the leaner option wins.
+FluentAssertions is avoided because its v8 license is commercial. The Gemini Live client is written directly on `ClientWebSocket` against the published protocol. *M4: kept that way. The protocol is small, and Saraj's own client lets tests drive it through a fake transport and a local socket server. No Google package is needed.*
 
 ---
 

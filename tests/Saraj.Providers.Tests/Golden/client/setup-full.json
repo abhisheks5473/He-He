@@ -1,0 +1,29 @@
+{
+  "setup": {
+    "model": "models/gemini-4-live",
+    "generationConfig": {
+      "responseModalities": ["AUDIO"],
+      "mediaResolution": "MEDIA_RESOLUTION_LOW",
+      "speechConfig": { "voiceConfig": { "prebuiltVoiceConfig": { "voiceName": "Kore" } } }
+    },
+    "systemInstruction": { "parts": [ { "text": "You are a test." } ] },
+    "tools": [
+      {
+        "functionDeclarations": [
+          {
+            "name": "click",
+            "description": "Click a point.",
+            "parameters": { "type": "OBJECT", "properties": { "x": { "type": "INTEGER" }, "y": { "type": "INTEGER" } }, "required": ["x", "y"] },
+            "behavior": "NON_BLOCKING"
+          },
+          { "name": "stop", "description": "Stop the task." }
+        ]
+      }
+    ],
+    "realtimeInputConfig": { "automaticActivityDetection": { "silenceDurationMs": 1000 } },
+    "inputAudioTranscription": {},
+    "outputAudioTranscription": {},
+    "sessionResumption": { "handle": "handle-42" },
+    "contextWindowCompression": { "slidingWindow": {} }
+  }
+}

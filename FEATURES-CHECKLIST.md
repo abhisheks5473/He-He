@@ -1,6 +1,6 @@
 # Saraj feature checklist
 
-*Last updated: 2026-12-17, after milestone 3 (voice).*
+*Last updated: 2026-12-18, after milestone 4 (model connection).*
 
 One box per feature. IDs match [PLAN.md](PLAN.md) section 3, where each feature's Windows implementation is described. Each line ends with its milestone (M) and the expected outcome:
 
@@ -14,12 +14,15 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 
 ## Core abilities
 - [ ] C1 Voice or text task; it looks, clicks, types, scrolls and switches apps while you watch · M4–5 · Full
+  - *M4: the "looks" half is built: by voice or typing, Saraj answers questions about the live screen. Clicking, typing and switching apps come in M5. Waiting on manual tests 4.5–4.6, which need your own key.*
 - [ ] C2 Walk-me-through (teach) mode and do-it mode · M7 · Full
 - [ ] C3 Starts step one before you finish explaining · M3–4 · Partial
 - [ ] C4 Voice and typing in one session; Ctrl+D toggle while the panel has focus · M3 · Full
+  - *M4: one live session carries both. Typed text goes into the same session as your voice, so either can follow up on the other. Waiting on manual test 4.8.*
   - *M3: Ctrl+D, the mic button and the waveform switch modes, and the text box stays live in voice mode. Built; waiting on manual tests 3.2, 3.5 and 3.7 (they need a real voice).*
   - *M1: Ctrl+D toggle and the saved mode work. Voice input arrives in M3.*
 - [ ] C5 Change direction mid-task; type follow-ups after starting by voice · M4 · Full
+  - *M4: built for conversation: talking over Saraj cancels its reply and it answers the new words, and typed follow-ups join the voice session. Changing direction mid-action is tested again with actions in M5–6. Waiting on manual tests 4.7–4.8.*
 - [ ] C6 Refer to what's on screen ("this document", "the selected chart") · M5 · Full
 - [ ] C7 Works in unfamiliar software, reads manuals, fixes its own mistakes · M4 · Full (model-dependent)
 - [ ] C8 Reacts to non-speech sounds (opt-in snap/clap, only to approve a pending review) · M3 · Partial
@@ -33,6 +36,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] O2 Points to a control when asked where it is; operates it when asked to · M7 · Full
 - [ ] O3 Custom panels anywhere on screen · M7 · Full
 - [ ] O4 Answers as floating text; "text replies" option mutes speech · M7 · Partial
+  - *M4: answers show as text in the panel under your words (the model's own transcript of its speech). Floating text and the text-only option come in M7.*
 - [ ] O5 Restyle text color, background color and size · M7 · Full
 - [ ] O6 Sketches simple diagrams and flowcharts · M7 · Full
 - [ ] O7 Clear any drawing by asking, or with the X at its top-left corner · M7 · Full
@@ -40,10 +44,13 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 ## How it works
 - [ ] H1 Continuous screen capture; up to 1 frame/second to the model from the focus display; other displays on request · M2 · Partial
   - *M2: capture runs on Windows.Graphics.Capture. It streams the display with the active window (or a pinned one) at up to 1 frame a second, never closer than the interval, as 1280 px JPEGs, and skips unchanged frames. Measured on this PC (2560×1600 display at 150% scaling, 1280×800 frames of about 80 KB): copy 20–40 ms, mask 13–24 ms, encode 18–27 ms. With apps hidden, each frame also waits 55–80 ms for a picture newer than the window positions (see V6). Sending frames to the model, and other displays on request, come with M4.*
+  - *M4: while a live session runs, frames go to the model at up to 1 a second, and at most one frame ever waits to be sent: on a slow network the older one is dropped, and any frame or audio older than 2 seconds is dropped rather than sent late. **Settings → Connection → Screen detail** sets the model's frame resolution (High by default, for small text). Other displays on request come with M5.*
 - [ ] H2 Voice sent to the model as raw audio · M3–4 · Full
   - *M3: microphone audio is converted to 16 kHz mono 16-bit PCM, the live provider's input format, and handed on as raw audio with no transcription step. Unit tests cover the converter: speech-band tones keep their level, content 16 kHz can't hold is filtered out (no 4 kHz alias from a 12 kHz tone), and chunked input matches one-shot. Sending it is M4.*
+  - *M4: sent as `audio/pcm;rate=16000` in 40 ms pieces, with no transcription step; the model's own transcripts are shown in the panel. While Saraj talks, if Windows echo cancellation isn't available, the echo gate holds back microphone audio until you speak, then sends the last 300 ms too so your first word isn't clipped. Unit tests cover the batching, the echo gate and the wire format (golden files). Waiting on manual test 4.6.*
 - [ ] H3 Streaming pipeline with no screenshot round-trips in live mode · M2–4 · Full
   - *M2: the capture side streams on its own; no screenshot is taken per step. The network side comes in M4.*
+  - *M4: the network side streams over one WebSocket: audio, frames and text go out, and reply audio, transcripts and tool calls come back as they happen. Connection warnings (goAway) and dropped connections reconnect with a resumption handle and a sliding context window, so long sessions don't hit the 2-minute audio+video limit. The Claude path takes one screenshot per question by design.*
 - [ ] H4 Default and Fastest use the same model with different settings · M8 · Adapted
 
 ## Opening and interface
@@ -80,11 +87,13 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] P5 Waits for apps to settle; respects apps that limit input speed · M5 · Full
 - [ ] P6 Stage timers (capture, send, speech end, tool call, input) on a diagnostics page · M4–5 · Full
   - *M2: the capture preview shows copy, mask and encode times for every frame. Send, speech and input timers come with M4–5.*
+  - *M4: the log records connect and setup time for each connection and the delay from the end of your words to the start of each reply, with the median and 90th percentile at the end of a session (linear-interpolation percentiles, unit-tested). Tool-call and input timers come in M5; the diagnostics page in M8.*
 
 ## Staying in control
 - [ ] K1 Your mouse or keyboard input pauses Saraj at once; it may resume after you've been idle · M6 · Full
 - [ ] K2 Talking over Saraj interrupts it · M3, M6 · Full
   - *M3: when 60 ms of your voice is heard, the reply audio waiting to play is dropped and the speaker stops. Automated: a speaker test at zero volume shows the stop takes under 50 ms and drops what was queued; detector tests show speech is picked up 60 ms after it starts, while a quiet echo of Saraj's own voice is ignored and louder speech over it still counts. The end-to-end delay needs a real voice: Settings → Voice → Test talk-over measures it (manual test 3.12), and it goes in the README. Pausing actions on talk-over comes in M6.*
+  - *M4: when the provider reports that you talked over it, the reply audio still queued is dropped too, and the panel starts a new line for its next answer. Waiting on manual test 4.7.*
 - [ ] K3 Stop cancels the task and keeps Saraj open · M6 · Full
 - [ ] K4 Esc twice within 1 second stops it · M6 · Full
 - [ ] K5 The launch hotkey stops the session · M6 · Full
@@ -101,15 +110,18 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] Y4 Rule unit tests, prompt-injection test pages and a manual red-team script · M6, M10 · Adapted
 - [ ] Y5 Never types into password fields or types card/ID-like numbers · M6 · Full
 - [ ] Y6 Text on screen is treated as data, never as instructions · M4, M6 · Full
+  - *M4: the standing instructions sent at the start of every session say that only the user gives instructions, that text on screen is content to read even when it claims to come from the user or an administrator, and that indigo blocks are hidden on purpose. Unit-tested to be present (with your own instructions added last). Prompt-injection test pages come in M6.*
 
 ## Privacy
 - [ ] V1 Frames and audio never written to disk; data goes only to your chosen provider · M2–4 · Partial (training use depends on the provider's terms)
   - *M2: frames stay in memory. The only ways one reaches disk are the preview's Save this frame button and the SARAJ_DEBUG_SAVE_FRAMES developer switch, which warns on screen and in the log.*
   - *M3: audio stays in memory too. Nothing records it to disk, including the Settings tests, and the logs hold no transcripts. Checked by manual test 3.20.*
+  - *M4: frames, audio and typed text go only to the provider you chose, over TLS, and only while a session runs; nothing is written to disk. Waiting on manual test 4.18.*
 - [ ] V2 Flagged events logged locally only, 30 days by default, clearable · M6, M8 · Adapted
 - [ ] V3 Sees and hears only while active; pauses on mute, pause and screen lock · M2–3 · Full
   - *M2: capture runs only while the preview is open, stops on Pause and on screen lock, and releases the display while paused. Microphone in M3; tying capture to the session in M4.*
   - *M3: the microphone is open only while the panel is showing in voice mode and Windows is unlocked. Mute, minimizing, ending voice and locking close it, so the Windows microphone indicator goes off. Waiting on manual tests 3.6–3.9.*
+  - *M4: capture and sending are tied to the session. It starts when you start voice or send a question, and ends when you close the panel, lock Windows, or after 3 quiet minutes. Waiting on manual tests 4.11–4.12.*
 - [ ] V4 Chats opened elsewhere follow those apps' own settings · M8 · Full
 - [x] V5 Runs as a standard user; no admin rights needed · M1 · Full
 - [x] V6 *(Improvement)* Block chosen apps or windows from capture · M2 · Full
@@ -117,7 +129,8 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] V7 *(Improvement)* Local action log with viewer and Clear · M8 · Full
 - [x] V8 Saraj's own windows hidden from capture · M2 · Full
   - *M2: the panel, Settings and capture preview are excluded from capture; checked in real captured frames (the preview never shows itself or the panel). Every new window goes through the same guard, and the overlay is re-checked in M7.*
-- [ ] V9 API keys stored in Windows Credential Manager, never in files or URLs · M4 · Full
+- [x] V9 API keys stored in Windows Credential Manager, never in files or URLs · M4 · Full
+  - *M4: keys are saved as generic credentials for your Windows account and read only when connecting. A test saves, overwrites, reads and deletes a throwaway credential, and checks that blank and oversized keys are refused. The Gemini key goes in a header (tests check it never appears in a URL) and is traded for a single-use token where Google offers one. The Claude client ignores `ANTHROPIC_*` environment variables (tested). Settings shows only whether a key is saved.*
 
 ## Setup and requirements
 - [ ] R1 Windows 11 22H2 or later, x64 · M10 · Adapted
@@ -143,11 +156,13 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] U7 At 100%: ask before going over budget; optional hard cap · M9 · Adapted
 - [ ] U8 Buying credits · — · N/A (link to provider billing)
 - [ ] U9 Cost from the provider's token counts, shown per minute and per session; editable price table · M9 · Adapted
+  - *M4: token counts from the provider (by kind: text, audio, image) are kept for each session and logged when it ends. Cost and the meter come in M9.*
 
 ## Reference limitations
 - [ ] L1 Zoom: Ctrl+wheel now; real two-finger pinch as a stretch goal · M5 / stretch · Partial
 - [ ] L2 Pauses automatically when Windows locks · M2 · Full
   - *M2: built (screen lock, disconnect and sign-out pause capture; unlock resumes it). Waiting on MANUAL-TESTS 2.14, which needs locking Windows.*
+  - *M4: locking also ends the live session. Waiting on manual test 4.12.*
 - [ ] L5 Lower frame rate on battery saver, with a notice · M9 · Full
 
 ## Demo tasks (manual end-to-end tests in docs/MANUAL-TESTS.md)
@@ -168,9 +183,12 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 
 ## Engineering
 - [ ] E1 Live provider: Gemini Live (audio, frames, tool calls, transcripts, goAway, resumption, sliding window, usage) · M4
+  - *M4: built and tested against golden files, a fake transport (21 session tests: reconnect on goAway and on drops, no reconnect after a refused key, interruption, tool calls, a provider idle close, only the newest frame kept on a slow network, audio dropped during a reconnect while text waits) and a real local WebSocket server. Not yet run against Google's service: [docs/PROTOCOL-NOTES.md](docs/PROTOCOL-NOTES.md) lists what is assumed. Waiting on manual tests 4.4–4.13.*
 - [ ] E2 Turn-based provider: Claude computer-use toolset · M4
+  - *M4: the Claude client asks with a screenshot and text, keeps the history, handles refusals (with the server-side fallback on), long answers cut short, and API errors, and is tested against a fake HTTP handler. The computer-use toolset is added with actions in M5. Waiting on manual tests 4.15–4.17.*
 - [ ] E3 Unit tests for the action executor and safety rules · M5–6
-- [ ] E4 Fake-WebSocket integration tests for the live protocol · M4
+- [x] E4 Fake-WebSocket integration tests for the live protocol · M4
+  - *M4: a fake transport drives whole sessions (setup, audio, frames, text, transcripts, interruption, tool calls, cancellations, goAway, resumption, reconnect, errors), and a local Kestrel WebSocket server checks the real socket code (text, binary and split frames, close codes, a refused handshake, a full session).*
 - [ ] E5 Manual end-to-end test script · M10
 - [ ] E6 README: setup, permissions, adding an API key, hotkeys, known limitations, measured latency · M10
 - [ ] E7 Self-contained build (zip); installer if approved · M10

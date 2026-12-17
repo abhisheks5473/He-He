@@ -24,6 +24,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Saraj.Core\Saraj.Core.csproj" />
     <ProjectReference Include="..\Saraj.Platform\Saraj.Platform.csproj" />
+    <ProjectReference Include="..\Saraj.Providers\Saraj.Providers.csproj" />
   </ItemGroup>
 
 </Project>

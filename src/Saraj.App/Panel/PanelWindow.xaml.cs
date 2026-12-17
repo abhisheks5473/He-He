@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Saraj.App.Agent;
 using Saraj.Core.Layout;
 using Saraj.Core.Logging;
 using Saraj.Core.Settings;
@@ -29,23 +30,28 @@ public partial class PanelWindow : Window
     private readonly SarajSettings settings;
     private readonly Action saveSettings;
     private readonly VoiceEngine voice;
+    private readonly ConversationController conversation;
+    private readonly Action openSettings;
     private IntPtr hwnd;
     private bool allowClose;
     private bool locked;
 
-    public PanelWindow(SarajSettings settings, Action saveSettings, VoiceEngine voice)
+    internal PanelWindow(SarajSettings settings, Action saveSettings, VoiceEngine voice, ConversationController conversation, Action openSettings)
     {
         this.settings = settings;
         this.saveSettings = saveSettings;
         this.voice = voice;
+        this.conversation = conversation;
+        this.openSettings = openSettings;
         InitializeComponent();
+
+        conversation.Updated += (_, view) => Dispatcher.BeginInvoke(() => ShowConversation(view));
 
         voice.Level += (_, frame) => Wave.Push(frame);
         voice.StateChanged += (_, _) => Dispatcher.BeginInvoke(ShowVoiceState);
         voice.SpeechStarted += (_, _) => Dispatcher.BeginInvoke(() => ShowStatus("Hearing you…"));
-        voice.SpeechEnded += (_, _) => Dispatcher.BeginInvoke(OnSpeechEnded);
         voice.TalkedOver += (_, t) => Dispatcher.BeginInvoke(() => ShowStatus($"Stopped talking {t.DetectMs} ms after you started."));
-        IsVisibleChanged += (_, _) => UpdateListening();
+        IsVisibleChanged += (_, _) => OnVisibilityChanged();
 
         PreviewKeyDown += OnPreviewKeyDown;
         Shell.MouseEnter += (_, _) => UpdateHideButton();
@@ -167,7 +173,9 @@ public partial class PanelWindow : Window
     {
         if (e.Key == Key.Enter && !string.IsNullOrWhiteSpace(Input.Text))
         {
-            ShowStatus("Saraj can't act on requests yet. The model connection arrives in milestone 4.");
+            var text = Input.Text;
+            Input.Clear();
+            Send(text);
             e.Handled = true;
         }
     }
@@ -307,22 +315,79 @@ public partial class PanelWindow : Window
         }
     }
 
-    private void OnSpeechEnded()
+    private void OnVisibilityChanged()
     {
-        if (voice.State == VoiceState.Listening)
+        UpdateListening();
+        if (!IsVisible)
         {
-            ShowStatus("Heard you. Saraj acts on what you say once the model connection arrives in milestone 4.");
+            _ = conversation.PanelHiddenAsync();
         }
     }
 
-    private void ShowStatus(string text, string? linkText = null, string? link = null)
+    private async void Send(string text)
+    {
+        try
+        {
+            await conversation.SendTextAsync(text);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or System.Net.Http.HttpRequestException or System.IO.IOException)
+        {
+            Log.Error("Sending the question failed.", ex);
+            ShowStatus("That didn't go through. The log has details.");
+        }
+    }
+
+    /// <summary>The connection status, then the last thing you said and Saraj's reply.</summary>
+    private void ShowConversation(ConversationView view)
+    {
+        if (view.NeedsSettings)
+        {
+            ShowStatus(view.Status, "Open Settings", onLink: openSettings);
+        }
+        else if (!string.IsNullOrEmpty(view.Status))
+        {
+            ShowStatus(view.Status);
+        }
+
+        Reply.Inlines.Clear();
+        if (view.You is { Length: > 0 } you)
+        {
+            Reply.Inlines.Add(new Run("You  ") { Foreground = (Brush)FindResource("Saraj.TextDimBrush") });
+            Reply.Inlines.Add(new Run(you));
+        }
+
+        if (view.Saraj is { Length: > 0 } saraj)
+        {
+            if (Reply.Inlines.Count > 0)
+            {
+                Reply.Inlines.Add(new LineBreak());
+            }
+
+            Reply.Inlines.Add(new Run("Saraj  ") { Foreground = (Brush)FindResource("Saraj.SaffronBrush") });
+            Reply.Inlines.Add(new Run(saraj));
+        }
+
+        Reply.Visibility = Reply.Inlines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ShowStatus(string text, string? linkText = null, string? link = null, Action? onLink = null)
     {
         Status.Inlines.Clear();
         Status.Inlines.Add(new Run(text));
-        if (linkText is not null && link is not null)
+        if (linkText is not null && (link is not null || onLink is not null))
         {
             var hyperlink = new Hyperlink(new Run(linkText)) { Foreground = (Brush)FindResource("Saraj.SaffronBrush") };
-            hyperlink.Click += (_, _) => OpenLink(link);
+            hyperlink.Click += (_, _) =>
+            {
+                if (onLink is not null)
+                {
+                    onLink();
+                }
+                else
+                {
+                    OpenLink(link!);
+                }
+            };
             Status.Inlines.Add(new Run(" "));
             Status.Inlines.Add(hyperlink);
         }

@@ -3,9 +3,11 @@
     <Project Path="src/Saraj.App/Saraj.App.csproj" />
     <Project Path="src/Saraj.Core/Saraj.Core.csproj" />
     <Project Path="src/Saraj.Platform/Saraj.Platform.csproj" />
+    <Project Path="src/Saraj.Providers/Saraj.Providers.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Saraj.Core.Tests/Saraj.Core.Tests.csproj" />
     <Project Path="tests/Saraj.Platform.Tests/Saraj.Platform.Tests.csproj" />
+    <Project Path="tests/Saraj.Providers.Tests/Saraj.Providers.Tests.csproj" />
   </Folder>
 </Solution>

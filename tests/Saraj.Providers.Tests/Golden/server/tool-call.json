@@ -1,0 +1,4 @@
+{ "toolCall": { "functionCalls": [
+  { "id": "call-1", "name": "click", "args": { "x": 640, "y": 400 } },
+  { "id": "call-2", "name": "stop" }
+] } }

@@ -2,7 +2,7 @@
 
 Saraj is a Windows 11 desktop agent you talk or type to. It watches your screen live and works your apps for you while you watch: clicking, typing, scrolling and switching windows. You can stop it at any moment.
 
-**Status: milestone 3 of 10 (voice).** Saraj runs in the tray, opens its panel with a hotkey, remembers its settings, captures the screen the way it will for the AI model (with apps you choose painted over), and listens in voice mode, showing a live waveform and stopping its own sound the moment you talk. It doesn't send anything or act yet. That arrives in milestones 4 and 5. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
+**Status: milestone 4 of 10 (model connection).** Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen: by voice or typing over a live Gemini session, or by typing to Claude turn by turn. Apps you choose are painted over before any frame leaves your PC, and talking over Saraj stops its voice at once. It can't act on your apps yet; that arrives in milestone 5. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
 
 ## Requirements
 
@@ -21,6 +21,37 @@ dotnet run --project src/Saraj.App
 
 A self-contained build that doesn't need .NET installed comes in milestone 10.
 
+## Connecting Saraj to an AI provider
+
+Saraj uses your own API key, and you pay the provider directly. Pick a provider in **Settings → Connection**:
+
+| Provider | What you get | Key |
+|---|---|---|
+| **Gemini Live** (recommended) | Live voice and screen: Saraj hears you and sees one frame a second while you talk or type, and answers aloud with the words shown in the panel. You can talk over it. | A Gemini API key from [Google AI Studio](https://aistudio.google.com) |
+| **Claude** | Typing only, turn by turn: each question goes with one screenshot and the answer comes back as text. | An Anthropic API key from the [Anthropic Console](https://platform.claude.com) |
+
+To add a key:
+
+1. Open **Settings** (tray icon → right-click → Settings).
+2. Paste the key into the box under **Gemini API key** or **Anthropic API key**, and choose **Save key**. The box empties at once.
+3. Choose **Test connection**. Gemini opens a session and closes it again, sending nothing from your screen or microphone. Claude looks up the model, which uses no tokens.
+
+Keys are kept in **Windows Credential Manager** for your Windows account (as `Saraj:gemini-api-key` and `Saraj:anthropic-api-key`). They never go into Saraj's files, logs or any URL, and each goes only to its own provider. **Remove** deletes it from the PC. For Gemini, Saraj trades your key for a short-lived, single-use token for each connection where Google offers one, and otherwise sends the key in a request header. The model names are settings, so a newer model can be used without a new build.
+
+**What it costs:** see each provider's pricing page. As a rough guide from Google's December 2026 prices for `gemini-live-1`, streaming your microphone and one frame a second costs around $1.20 an hour before Saraj's replies. Saraj closes a session after 3 quiet minutes and whenever you close the panel or lock Windows. A usage meter with budgets arrives in milestone 9. Google's terms say data sent with a free-tier key may be used to improve its products, so use a paid key for anything private.
+
+**What Saraj can do in this milestone:** answer questions about what's on your screen. It can't click, type or open apps yet (milestone 5).
+
+### Measured latency
+
+Saraj logs how long each reply takes to start, from the end of your words (or from Enter) to its first sound or text, and writes the median and 90th percentile when a session ends. No figures have been measured yet: the first real-key run (manual tests 4.4–4.9 and 4.16) fills in this table. Figures from any other product are not used.
+
+| Provider | Measured on | Reply start, median | 90th percentile | Connect |
+|---|---|---|---|---|
+| Gemini Live, voice | not yet measured | | | |
+| Gemini Live, typed | not yet measured | | | |
+| Claude, typed | not yet measured | | | |
+
 ## Using it
 
 - Saraj lives in the notification area as a saffron hexagon. Left-click it to open the panel. Right-click it for Settings, Send feedback and Quit.
@@ -35,7 +66,7 @@ While it's working, Saraj streams one display, at most one frame a second: the d
 
 - **Settings → Screen** sets the frame rate (1 a second, 1 every 2 or every 5 seconds), the frame size and the display, and whether to skip frames when nothing changed.
 - **Hidden from Saraj** lists apps (by program name, such as `KeePassXC.exe`) and window-title words. Their windows are painted over in dark indigo before a frame leaves your PC; windows on top of them stay visible, and a hidden window that is being dragged is covered along its whole path. Pick from the running apps or type names, then choose **Save screen settings**. Hiding adds a short wait to each frame (55–80 ms on our test PC), because Saraj waits for a picture newer than the window positions it checked.
-- **Preview what Saraj sees** opens a live view of exactly those frames, with sizes and timings. Capture runs only while the preview is open (and, from milestone 4, while a session is active). It pauses when you lock Windows.
+- **Preview what Saraj sees** opens a live view of exactly those frames, with sizes and timings. Capture runs only while the preview is open or a live session is running, plus one screenshot per question with Claude. It pauses when you lock Windows.
 - **Save this frame…** in the preview is the only way a frame reaches your disk, and only where you choose.
 
 ### Voice
@@ -43,14 +74,14 @@ While it's working, Saraj streams one display, at most one frame a second: the d
 - In voice mode Saraj listens only while the panel is open. Minimizing it, muting, ending voice or locking Windows turns the microphone off, and the Windows microphone indicator shows exactly when it's on.
 - The **mute** button (left of the waveform) closes the microphone without leaving voice mode. **Click the waveform** to end voice. Typing works in both modes, and with no microphone at all.
 - Saraj detects speech on your PC: it listens for sound well above the room's background with most of its energy in the speech band, so fans, hum and key clicks don't count. A pause of 0.7 s ends what you're saying; **Settings → Voice** makes that shorter or longer.
-- When Saraj talks (from milestone 4), starting to speak stops its voice at once. With **echo cancellation** on (the default), Windows removes Saraj's own voice from the microphone where the audio driver supports it, and Settings says whether yours does. Without it, use headphones; Saraj also raises the bar for "you're talking" while it speaks.
+- When Saraj talks, starting to speak stops its voice at once. With **echo cancellation** on (the default), Windows removes Saraj's own voice from the microphone where the audio driver supports it, and Settings says whether yours does. Without it, use headphones; Saraj also raises the bar for "you're talking" while it speaks.
 - **Settings → Voice → Test talk-over** plays a quiet chime until you speak over it and shows how quickly it stopped, as measured inside Saraj (your microphone and speakers add their own delay on top).
 - Optional: a finger snap or a clap can approve a review Saraj is waiting on (from milestone 6). It's off by default and never starts anything by itself.
 - If Windows blocks the microphone (Settings → Privacy & security → Microphone), Saraj says so and links to that page.
 
 ## Your data
 
-Nothing leaves your PC in this milestone, and no API key is needed yet. When keys arrive (milestone 4), they are stored in Windows Credential Manager, never in files. Screen frames and audio are never written to disk.
+Screen frames, microphone audio and what you type go only to the provider you chose, over an encrypted connection, and only while a session is running. With Gemini Live that's from when you start voice or send a question until you close the panel, lock Windows or stay quiet for 3 minutes; with Claude, it's one screenshot and your text per question. They are never written to disk. API keys live in Windows Credential Manager, never in files. The logs record timings, token counts and errors, but no transcripts, typed text or keys.
 
 | What | Where |
 |---|---|

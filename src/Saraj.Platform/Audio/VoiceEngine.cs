@@ -66,6 +66,9 @@ public sealed class VoiceEngine : IAsyncDisposable
     /// <summary>False when no speaker could be opened; replies are then text only.</summary>
     public bool HasSpeaker => speaker is not null;
 
+    /// <summary>True when Windows echo cancellation is on for the open microphone, so Saraj can't hear its own replies.</summary>
+    public bool EchoCancelled { get; private set; }
+
     public event EventHandler<VoiceState>? StateChanged;
 
     /// <summary>Every 20 ms while listening, on an audio thread.</summary>
@@ -152,6 +155,7 @@ public sealed class VoiceEngine : IAsyncDisposable
             return;
         }
 
+        EchoCancelled = settings.EchoCancellation && (Microphones.HasEchoCancellation(settings.MicrophoneId) ?? false);
         lock (gate)
         {
             microphone = mic;
@@ -163,6 +167,32 @@ public sealed class VoiceEngine : IAsyncDisposable
         ProblemKind = MicrophoneProblem.None;
         Problem = string.Empty;
         SetState(VoiceState.Listening);
+    }
+
+    /// <summary>Opens only the speaker, for spoken replies to typed questions. Returns whether one is open.</summary>
+    public async Task<bool> EnsureSpeakerAsync()
+    {
+        if (speaker is not null)
+        {
+            return true;
+        }
+
+        var (spk, detail) = await SpeakerOutput.StartAsync();
+        if (spk is null)
+        {
+            Log.Warn($"Speaker not started: {detail} Replies will be text only.");
+            return false;
+        }
+
+        if (speaker is not null)
+        {
+            spk.Dispose();
+            return true;
+        }
+
+        spk.PlayingChanged += OnPlayingChanged;
+        speaker = spk;
+        return true;
     }
 
     /// <summary>Closes the microphone (the Windows indicator goes off) but keeps the session; replies still play.</summary>

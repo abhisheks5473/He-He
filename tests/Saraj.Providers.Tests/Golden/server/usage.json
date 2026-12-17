@@ -1,0 +1,5 @@
+{ "usageMetadata": {
+  "promptTokenCount": 1200, "responseTokenCount": 300, "totalTokenCount": 1500,
+  "promptTokensDetails": [ { "modality": "AUDIO", "tokenCount": 800 }, { "modality": "IMAGE", "tokenCount": 280 }, { "modality": "TEXT", "tokenCount": 120 } ],
+  "responseTokensDetails": [ { "modality": "AUDIO", "tokenCount": "300" } ]
+} }

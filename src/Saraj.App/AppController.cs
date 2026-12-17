@@ -2,11 +2,13 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using Saraj.App.Agent;
 using Saraj.App.Diagnostics;
 using Saraj.App.Panel;
 using Saraj.App.SettingsUi;
 using Saraj.App.Tray;
 using Saraj.Core;
+using Saraj.Core.Agent;
 using Saraj.Core.Audio;
 using Saraj.Core.Capture;
 using Saraj.Core.Hotkeys;
@@ -31,6 +33,7 @@ internal sealed class AppController : IDisposable
     private readonly GlobalHotkey hotkey;
     private readonly SessionWatcher session = new();
     private readonly VoiceEngine voice;
+    private readonly ConversationController conversation;
     private SettingsWindow? settingsWindow;
     private CapturePreviewWindow? previewWindow;
 
@@ -41,7 +44,8 @@ internal sealed class AppController : IDisposable
         settings = loadResult.Settings;
 
         voice = new VoiceEngine(settings.Voice);
-        panel = new PanelWindow(settings, SaveSettings, voice)
+        conversation = new ConversationController(() => settings, voice, session, () => panel?.WantsVoice ?? false);
+        panel = new PanelWindow(settings, SaveSettings, voice, conversation, ShowSettings)
         {
             Icon = IconFactory.CreateImageSource(32),
         };
@@ -68,6 +72,25 @@ internal sealed class AppController : IDisposable
     public VoiceEngine Voice => voice;
 
     public VoiceSettings VoiceSettings => settings.Voice;
+
+    /// <summary>The conversation with the AI provider, shared by the panel and the Settings connection test.</summary>
+    public ConversationController Conversation => conversation;
+
+    public ProviderSettings ProviderSettings => settings.Provider;
+
+    public async Task UpdateProviderSettingsAsync(ProviderSettings updated)
+    {
+        ArgumentNullException.ThrowIfNull(updated);
+        var before = settings.Provider;
+        settings.Provider = updated.Normalize();
+        SaveSettings();
+        Log.Info($"Connection settings saved: {updated.Provider}, live model {updated.LiveModel}, detail {updated.FrameDetail}, Claude model {updated.ClaudeModel}.");
+        if (before.Provider != updated.Provider || before.LiveModel != updated.LiveModel || before.LiveVoice != updated.LiveVoice
+            || before.FrameDetail != updated.FrameDetail || before.ClaudeModel != updated.ClaudeModel)
+        {
+            await conversation.RestartAsync();
+        }
+    }
 
     /// <summary>A Settings voice test ended: keep the microphone on only if the panel is listening.</summary>
     public void ReleaseVoiceTest()
@@ -155,6 +178,8 @@ internal sealed class AppController : IDisposable
         tray.Dispose();
         settingsWindow?.Close();
         previewWindow?.Close();
+        // Close the session off the UI thread so its awaits can't wait on this one.
+        Task.Run(async () => await conversation.DisposeAsync()).Wait(TimeSpan.FromSeconds(3));
         voice.Stop();
         session.Dispose();
         panel.CloseForShutdown();

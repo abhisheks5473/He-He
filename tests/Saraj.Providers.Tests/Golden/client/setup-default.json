@@ -1,0 +1,15 @@
+{
+  "setup": {
+    "model": "models/gemini-live-1",
+    "generationConfig": {
+      "responseModalities": ["AUDIO"],
+      "mediaResolution": "MEDIA_RESOLUTION_HIGH"
+    },
+    "systemInstruction": { "parts": [ { "text": "You are a test." } ] },
+    "realtimeInputConfig": { "automaticActivityDetection": { "silenceDurationMs": 700 } },
+    "inputAudioTranscription": {},
+    "outputAudioTranscription": {},
+    "sessionResumption": {},
+    "contextWindowCompression": { "slidingWindow": {} }
+  }
+}

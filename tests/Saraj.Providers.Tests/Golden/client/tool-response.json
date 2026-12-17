@@ -1,0 +1,7 @@
+{
+  "toolResponse": {
+    "functionResponses": [
+      { "id": "call-1", "name": "click", "response": { "ok": true, "detail": "Clicked Save.", "count": 2 }, "scheduling": "WHEN_IDLE" }
+    ]
+  }
+}

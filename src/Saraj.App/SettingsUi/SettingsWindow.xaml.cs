@@ -15,7 +15,7 @@ using Saraj.Platform.Windowing;
 namespace Saraj.App.SettingsUi;
 
 /// <summary>
-/// Settings so far: launch shortcut, screen, voice, and Saraj's files.
+/// Settings so far: connection, launch shortcut, screen, voice, and Saraj's files.
 /// The full settings window arrives in milestone 8.
 /// </summary>
 internal sealed partial class SettingsWindow : Window
@@ -31,6 +31,7 @@ internal sealed partial class SettingsWindow : Window
         VersionText.Text = $"Saraj {SarajApp.VersionText}";
         BuildHotkeyOptions();
         LoadScreenSettings();
+        LoadConnectionSettings();
         Loaded += OnLoadedVoice;
         Closed += OnClosedVoice;
 

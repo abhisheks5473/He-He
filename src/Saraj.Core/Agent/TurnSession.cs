@@ -1,0 +1,25 @@
+namespace Saraj.Core.Agent;
+
+/// <summary>Token counts for one turn on the turn-based provider.</summary>
+public sealed record TurnUsage(long InputTokens, long OutputTokens, long CacheReadTokens, long CacheWriteTokens);
+
+/// <summary>
+/// One reply. <see cref="Declined"/> is set when the model refused the request; <see cref="CutShort"/> when the
+/// reply hit its length limit.
+/// </summary>
+public sealed record TurnReply(string Text, IReadOnlyList<ToolCall> ToolCalls, TurnUsage Usage, TimeSpan Elapsed, bool Declined = false, bool CutShort = false);
+
+/// <summary>
+/// A conversation with a turn-based model: you send text (with a screenshot), it answers. Slower than a live
+/// session and without voice replies, but it works with any key for that provider.
+/// </summary>
+public interface ITurnSession
+{
+    /// <summary>Throws <see cref="LiveSessionException"/> with a reason for the user when the provider refuses.</summary>
+    Task<TurnReply> AskAsync(string text, byte[]? screenshotJpeg, CancellationToken cancellationToken = default);
+
+    /// <summary>Starts a new conversation.</summary>
+    void Reset();
+
+    int Turns { get; }
+}
