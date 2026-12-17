@@ -1,6 +1,6 @@
 # Provider protocol notes
 
-*Written in milestone 4 (2026-12-18).* This page lists where each detail of the provider clients came from and which details are still assumptions. Saraj's Gemini Live client is written directly on `ClientWebSocket`, against Google's published Live API reference. Its golden test files (`tests/Saraj.Providers.Tests/Golden`) were written from that reference. They were **not** recorded from real traffic, because no API key was used while building. Once a real session has run, compare its messages with this page. Anything marked *assumed* below should be confirmed then or corrected.
+*Written in milestone 4 and extended in milestone 5 (2026-12-18).* This page lists where each detail of the provider clients came from and which details are still assumptions. Saraj's Gemini Live client is written directly on `ClientWebSocket`, against Google's published Live API reference. Its golden test files (`tests/Saraj.Providers.Tests/Golden`) were written from that reference. They were **not** recorded from real traffic, because no API key was used while building. Once a real session has run, compare its messages with this page. Anything marked *assumed* below should be confirmed then or corrected.
 
 ## Gemini Live
 
@@ -42,6 +42,16 @@
 
 Unknown top-level keys go to the debug log by name only, so a new message type can be spotted without its content being logged.
 
+### Tools (added in milestone 5)
+
+| Detail | What Saraj does | Status |
+|---|---|---|
+| Declarations | `tools: [{functionDeclarations: [...]}]` in setup, one per tool, with `parameters` in the OpenAPI subset (upper-case types such as `OBJECT`, `NUMBER`, `STRING`, and `enum` for choices) | Field layout checked in the reference; the upper-case type names are *assumed* (the API's Type enum spelling) |
+| Behaviour | Every tool is declared `NON_BLOCKING`, so Saraj can keep talking while it acts | Checked in the reference |
+| Results | `{ok, result}` with `scheduling: WHEN_IDLE`, so the model hears the result once it finishes its sentence. A screenshot or close-up is sent as a video frame just before its result | *Assumed* to suit actions best; `INTERRUPT` is the alternative if results arrive too late |
+| Positions | The descriptions tell the model positions are on a 0–1000 grid over the latest frame (or frame pixels, by setting) | *Assumed*; not measured without a key |
+| Cancellations | `toolCallCancellation` stops the matching calls; an `interrupted` reply also stops everything Saraj is doing | As before |
+
 ## Claude (turn-based)
 
 Built on the official Anthropic C# SDK (package `Anthropic` 13.22.0, Apache-2.0), so its wire format is the SDK's job. What Saraj relies on:
@@ -52,4 +62,13 @@ Built on the official Anthropic C# SDK (package `Anthropic` 13.22.0, Apache-2.0)
 - The client always talks to `https://api.anthropic.com` with the key from Credential Manager. Saraj ignores any `ANTHROPIC_*` environment variables, so another tool's settings on the same PC can't redirect it. A test checks this.
 - The SDK sends the key as `x-api-key`, or as `Authorization: Bearer` when a base URL is set. Either reaches the same API.
 
-The computer-use toolset (`computer_toolset_20260801`) is added with actions in milestone 5.
+### Computer use (added in milestone 5)
+
+From the computer-use tool page (platform.claude.com, read 2026-12-18) and the SDK's own types:
+
+- One `tools` entry `{"type": "computer_toolset_20260801"}` with no name or display size and no beta header. All 17 members are on, zoom included. Saraj's own tools (`launch_app`, `ui_snapshot` and the rest) are ordinary tools beside it, with JSON Schema inputs.
+- Calls are `tool_use` blocks whose `name` is the member (`left_click`, `type`, `key`, `scroll`, `zoom`, …) and which carry `"toolset_name": "computer"`, often several per turn. Saraj runs them in order and stops at the first failure. That call gets `is_error: true` with a reason, and each later one gets the documented text "Not executed: an earlier computer action in this turn failed."
+- Every result echoes `toolset_name` and is matched by `tool_use_id`, all in the next user message. Screenshots and zoom return an image (Saraj sends JPEG). If a turn didn't end with a screenshot, Saraj attaches one to the last result.
+- Coordinates are pixels in the full screenshots Saraj sends, also after a zoom. Saraj's screenshots are 1280 px on the long side, inside the model's 2576 px and 4784-token limits, so the API never has to reject or resize them.
+- Member inputs Saraj reads: `coordinate`/`start_coordinate` `[x, y]`, `text` (modifiers held during a click or scroll, or the keys for `key`), `scroll_direction`, `scroll_amount`, `repeat`, `duration` and `region`. Waits and holds longer than 30 s are cut to 30 s.
+- If a task is stopped part-way, the calls left unanswered get an error result at the start of the next question, because the API rejects a conversation with unanswered calls.

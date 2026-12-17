@@ -32,7 +32,8 @@ public readonly record struct AudioChunk(byte[] Pcm16, int SampleRate);
 public sealed record ToolDeclaration(string Name, string Description, JsonElement? Parameters = null, bool NonBlocking = false);
 
 /// <summary>A tool (function) call from the model. <see cref="Arguments"/> is a JSON object.</summary>
-public sealed record ToolCall(string Id, string Name, JsonElement Arguments);
+/// <param name="Toolset">The provider's toolset the call belongs to ("computer" for Claude's computer-use members), or null.</param>
+public sealed record ToolCall(string Id, string Name, JsonElement Arguments, string? Toolset = null);
 
 /// <summary>How a tool result should be woven into what the model is doing (live provider only).</summary>
 public enum ToolResultTiming

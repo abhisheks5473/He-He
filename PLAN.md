@@ -1,3 +1,5 @@
+
+*M5: built under these names: `click`, `move_pointer`, `drag`, `scroll`, `type_text`, `paste_text`, `press_keys`, `hold_keys`, `wait` (with "until the screen settles"), `screenshot`, `look_closer` (a sharp close-up of a region), `app_zoom` (Ctrl+wheel), `launch_app`, `windows_search`, `switch_virtual_desktop`, `switch_display`, `ui_snapshot`, `ui_invoke` and `get_context`. The turn-based provider gets Claude's computer-use toolset for pointer, keys, screenshots and zoom, plus the rest of this list. `request_confirmation` comes with M6, the overlay tools with M7, `remember`, `forget`, `open_text_chat` and `hand_off` with M8, and `end_session` isn't needed (closing the panel ends it). Until M6, actions are off by default (Settings → Actions), and terminals, PowerShell and the registry editor are refused rather than reviewed.*
 # Saraj: implementation plan
 
 *Draft for approval. Written 2026-12-17. Nothing is built yet.*
@@ -112,7 +114,7 @@ PLAN.md, FEATURES-CHECKLIST.md, README.md
 - `ITurnSession`: `Step(screenshot, userText?) → tool calls`, used by the fallback loop (screenshot → model → actions → screenshot).
 - Both map their provider's tool calls onto one shared `AgentAction` model, which goes through safety and then the executor. Swapping providers doesn't touch safety, the executor or the UI.
 
-**Coordinate spaces:** each provider states the coordinate system it uses. Claude uses pixels in the sent screenshot. For Gemini, normalized 0–1000 versus pixels will be tested in milestone 5 against the bench. Core maps either one to physical screen pixels for the right monitor, handling per-monitor DPI and negative coordinates on multi-monitor setups. This mapping is unit-tested.
+**Coordinate spaces:** each provider states the coordinate system it uses. Claude uses pixels in the sent screenshot. For Gemini, normalized 0–1000 versus pixels will be tested in milestone 5 against the bench. *M5: no API key was available while building, so this couldn't be measured. The tool descriptions state the convention to the model explicitly (a 0–1000 grid by default), and **Settings → Actions → Live positions** switches to frame pixels. The manual tests and the bench (M9) will show which works better.* Core maps either one to physical screen pixels for the right monitor, handling per-monitor DPI and negative coordinates on multi-monitor setups. This mapping is unit-tested.
 
 **Multiple monitors:** the live provider takes one video stream at 1 FPS, so Saraj streams one **focus display** at a time. That is the display with the foreground window or the pointer, or one you pin. The model can call `switch_display` or `screenshot(display)` to look at the others. A "mosaic" option sends all displays as one downscaled image. It costs detail, so it is off by default.
 
@@ -453,8 +455,8 @@ After each milestone: run all tests, update FEATURES-CHECKLIST.md, commit with a
 | Package | Use | License |
 |---|---|---|
 | ~~NAudio~~ | WASAPI mic and playback. *Not used (M3): Windows AudioGraph, built into Windows and also on WASAPI, does the job with no package.* | MIT |
-| FlaUI.UIA3 | UI Automation | MIT |
-| Microsoft.Windows.CsWin32 | Win32 P/Invoke generation | MIT |
+| FlaUI.UIA3 | UI Automation. *M5: version 5.0.0, with FlaUI.Core and Interop.UIAutomationClient; all three MIT.* | MIT |
+| ~~Microsoft.Windows.CsWin32~~ | Win32 P/Invoke generation. *Not used: the few Win32 calls Saraj needs are declared by hand with LibraryImport.* | MIT |
 | ~~Vortice.Direct3D11 (if needed)~~ | Direct3D device for capture. *Not needed (M2): two small interop calls do it.* | MIT |
 | ~~WebRtcVadSharp, or Silero VAD on ONNX Runtime~~ | Local voice detector. *Not used (M3): Saraj's own small detector (level above the noise floor plus a speech-band check) passes the synthetic tests. Silero stays the fallback if real-world testing shows false triggers.* | MIT |
 | Anthropic (official C# SDK) | Turn-based provider. *M4: version 13.22.0; its license is Apache-2.0, not MIT as first listed.* | Apache-2.0 |

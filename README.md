@@ -2,7 +2,7 @@
 
 Saraj is a Windows 11 desktop agent you talk or type to. It watches your screen live and works your apps for you while you watch: clicking, typing, scrolling and switching windows. You can stop it at any moment.
 
-**Status: milestone 4 of 10 (model connection).** Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen: by voice or typing over a live Gemini session, or by typing to Claude turn by turn. Apps you choose are painted over before any frame leaves your PC, and talking over Saraj stops its voice at once. It can't act on your apps yet; that arrives in milestone 5. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
+**Status: milestone 5 of 10 (actions).** Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen, by voice or typing over a live Gemini session or by typing to Claude turn by turn, and, once you switch it on, it acts in your apps: clicking, typing, opening apps and using their controls. Apps you choose are painted over before any frame leaves your PC, and talking over Saraj stops its voice and its actions at once. Review pauses and the Stop controls arrive in milestone 6. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
 
 ## Requirements
 
@@ -40,7 +40,7 @@ Keys are kept in **Windows Credential Manager** for your Windows account (as `Sa
 
 **What it costs:** see each provider's pricing page. As a rough guide from Google's December 2026 prices for `gemini-live-1`, streaming your microphone and one frame a second costs around $1.20 an hour before Saraj's replies. Saraj closes a session after 3 quiet minutes and whenever you close the panel or lock Windows. A usage meter with budgets arrives in milestone 9. Google's terms say data sent with a free-tier key may be used to improve its products, so use a paid key for anything private.
 
-**What Saraj can do in this milestone:** answer questions about what's on your screen. It can't click, type or open apps yet (milestone 5).
+**What Saraj can do:** answer questions about what's on your screen, and act in your apps once you allow it (see Letting Saraj act).
 
 ### Measured latency
 
@@ -51,6 +51,25 @@ Saraj logs how long each reply takes to start, from the end of your words (or fr
 | Gemini Live, voice | not yet measured | | | |
 | Gemini Live, typed | not yet measured | | | |
 | Claude, typed | not yet measured | | | |
+
+## Letting Saraj act
+
+Turn on **Settings → Actions → Let Saraj act on this PC** and save. Saraj can then do what you ask in your apps while you watch: click, double-click, drag, scroll, type, paste, press shortcuts, open apps from the Start menu, search Windows, switch virtual desktops and displays, and zoom with Ctrl+wheel. Where an app supports Windows UI Automation, Saraj can also list its buttons and fields and press or fill them directly, which is more reliable than clicking by position.
+
+**It's off by default in this version**, because review pauses before sending or deleting, and the Stop and Esc Esc controls, arrive in milestone 6. Until then, **closing the panel, talking over Saraj or locking Windows stops it at once** and releases any key it was holding.
+
+What Saraj won't do, whatever it's asked:
+
+- type, paste or fill a value into a **password field**
+- act in an app or window you **hid from Saraj** (Settings → Screen)
+- open **terminals, PowerShell, Command Prompt or the registry editor** (these will need your approval from milestone 6)
+
+Windows itself doesn't let normal apps control **apps running as administrator**, the UAC prompt or the lock screen. Saraj checks first and tells you when a step needs your hands.
+
+- **Action speed** (Deliberate, Balanced, Fast) changes only how fast the pointer moves and keys are typed.
+- If you type to Saraj in its panel, it brings back the app you were using before it types there.
+- Paste uses the clipboard briefly: Saraj's text is kept out of clipboard history (Win+V) and cloud sync, and your own clipboard is put back afterwards. Images, rich text and copied files are restored too; rare formats held another way (such as metafiles) can't be saved and are lost.
+- **Live positions** tells Saraj how the live model gives screen positions: on a 0–1000 grid over the frame (the default, the convention Gemini models use for images) or in frame pixels. Change it only if Saraj's clicks land consistently off target.
 
 ## Using it
 
@@ -97,7 +116,7 @@ Saraj's own windows are hidden from screenshots and screen recordings, so the mo
 | `SARAJ_DATA_DIR` | Keeps settings and logs in this folder instead (handy for tests) |
 | `SARAJ_SHOW_IN_CAPTURE=1` | Lets screenshots see Saraj's windows, for documentation and UI checks. The model would see them too. |
 | `SARAJ_DEBUG_SAVE_FRAMES=<folder>` | The capture preview saves every frame it shows into this existing folder, for troubleshooting. The preview's title and the log warn while it's on. |
-| `SARAJ_DESKTOP_TESTS=1` | Runs the capture tests that need a real, unlocked desktop (they open test windows briefly) |
+| `SARAJ_DESKTOP_TESTS=1` | Runs the tests that need a real, unlocked desktop. They open test windows briefly, and the action tests move the pointer and type into their own test window (only while it's in front). The paste test runs only when your clipboard holds text or nothing, and puts it back. |
 | `SARAJ_AUDIO_TESTS=1` | Runs the speaker tests (they open the default speaker at zero volume, so nothing is heard) |
 | `SARAJ_MIC_TESTS=1` | Runs the microphone test (it listens for one second; nothing is kept) |
 

@@ -1,3 +1,4 @@
+using Saraj.Core.Actions;
 using Saraj.Core.Agent;
 using Saraj.Core.Audio;
 using Saraj.Core.Capture;
@@ -42,12 +43,16 @@ public sealed class SarajSettings
     /// <summary>Which AI provider and model to use. Keys live in Windows Credential Manager, not here.</summary>
     public ProviderSettings Provider { get; set; } = new();
 
+    /// <summary>Whether Saraj may act on the PC, and how fast it moves and types.</summary>
+    public ActionSettings Actions { get; set; } = new();
+
     /// <summary>Fills in missing sections and brings hand-edited values into range.</summary>
     public SarajSettings Normalize()
     {
         Capture = (Capture ?? new CaptureSettings()).Normalize();
         Voice = (Voice ?? new VoiceSettings()).Normalize();
         Provider = (Provider ?? new ProviderSettings()).Normalize();
+        Actions = (Actions ?? new ActionSettings()).Normalize();
         return this;
     }
 }

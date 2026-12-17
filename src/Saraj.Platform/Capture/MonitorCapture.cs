@@ -48,6 +48,9 @@ public sealed class MonitorCapture : IDisposable
         session.StartCapture();
     }
 
+    /// <summary>How many frames have arrived. Windows sends a frame only when something on screen changed.</summary>
+    public long Arrivals => Interlocked.Read(ref arrivals);
+
     /// <summary>The monitor was disconnected or capture was stopped by the system.</summary>
     public bool IsClosed { get; private set; }
 

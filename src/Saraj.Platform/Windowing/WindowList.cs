@@ -154,7 +154,7 @@ public static unsafe class WindowList
             (exStyle & NativeMethods.WS_EX_TOOLWINDOW) != 0);
     }
 
-    private static string Title(IntPtr hwnd)
+    internal static string Title(IntPtr hwnd)
     {
         var length = NativeMethods.GetWindowTextLength(hwnd);
         if (length <= 0)
@@ -170,7 +170,7 @@ public static unsafe class WindowList
         }
     }
 
-    private static string? ProcessPath(uint pid)
+    internal static string? ProcessPath(uint pid)
     {
         var process = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
         if (process == IntPtr.Zero)

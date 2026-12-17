@@ -1,6 +1,6 @@
 # Saraj feature checklist
 
-*Last updated: 2026-12-18, after milestone 4 (model connection).*
+*Last updated: 2026-12-18, after milestone 5 (actions).*
 
 One box per feature. IDs match [PLAN.md](PLAN.md) section 3, where each feature's Windows implementation is described. Each line ends with its milestone (M) and the expected outcome:
 
@@ -14,6 +14,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 
 ## Core abilities
 - [ ] C1 Voice or text task; it looks, clicks, types, scrolls and switches apps while you watch · M4–5 · Full
+  - *M5: the "acts" half is built. With **Settings → Actions** on, both providers can click, double-click, drag, scroll, type, paste, press shortcuts, open Start menu apps, search Windows, switch virtual desktops and displays, and use UI Automation controls, with pointer moves animated so you can follow them. Off by default until review pauses and Stop arrive in M6. Waiting on manual tests 5.x, which need your key.*
   - *M4: the "looks" half is built: by voice or typing, Saraj answers questions about the live screen. Clicking, typing and switching apps come in M5. Waiting on manual tests 4.5–4.6, which need your own key.*
 - [ ] C2 Walk-me-through (teach) mode and do-it mode · M7 · Full
 - [ ] C3 Starts step one before you finish explaining · M3–4 · Partial
@@ -24,6 +25,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] C5 Change direction mid-task; type follow-ups after starting by voice · M4 · Full
   - *M4: built for conversation: talking over Saraj cancels its reply and it answers the new words, and typed follow-ups join the voice session. Changing direction mid-action is tested again with actions in M5–6. Waiting on manual tests 4.7–4.8.*
 - [ ] C6 Refer to what's on screen ("this document", "the selected chart") · M5 · Full
+  - *M5: `get_context` reports the active app and window, the focused control, the selected text (through UI Automation, never from a password field) and the pointer, so the model can resolve "this". Selected text comes only from apps that expose it to UI Automation. Waiting on manual test 5.9.*
 - [ ] C7 Works in unfamiliar software, reads manuals, fixes its own mistakes · M4 · Full (model-dependent)
 - [ ] C8 Reacts to non-speech sounds (opt-in snap/clap, only to approve a pending review) · M3 · Partial
   - *M3: opt-in detector (Settings → Voice), off by default. It looks for a sudden, bright sound louder than -30 dBFS, 18 dB above the last 150 ms, that falls 12 dB within 100 ms. Unit tests on synthetic signals: a snap is heard once at the right moment, two snaps 600 ms apart count twice, and quiet ticks, tones, steady hiss and speech never count. Approving a review comes with reviews in M6. Waiting on manual test 3.14 with real snaps and claps.*
@@ -45,6 +47,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] H1 Continuous screen capture; up to 1 frame/second to the model from the focus display; other displays on request · M2 · Partial
   - *M2: capture runs on Windows.Graphics.Capture. It streams the display with the active window (or a pinned one) at up to 1 frame a second, never closer than the interval, as 1280 px JPEGs, and skips unchanged frames. Measured on this PC (2560×1600 display at 150% scaling, 1280×800 frames of about 80 KB): copy 20–40 ms, mask 13–24 ms, encode 18–27 ms. With apps hidden, each frame also waits 55–80 ms for a picture newer than the window positions (see V6). Sending frames to the model, and other displays on request, come with M4.*
   - *M4: while a live session runs, frames go to the model at up to 1 a second, and at most one frame ever waits to be sent: on a slow network the older one is dropped, and any frame or audio older than 2 seconds is dropped rather than sent late. **Settings → Connection → Screen detail** sets the model's frame resolution (High by default, for small text). Other displays on request come with M5.*
+  - *M5: the model can ask for a fresh frame (`screenshot`), a sharp close-up of a region at the screen's own resolution (`look_closer`, or `zoom` on Claude), or another display (`switch_display`). Hidden apps are painted over in close-ups too.*
 - [ ] H2 Voice sent to the model as raw audio · M3–4 · Full
   - *M3: microphone audio is converted to 16 kHz mono 16-bit PCM, the live provider's input format, and handed on as raw audio with no transcription step. Unit tests cover the converter: speech-band tones keep their level, content 16 kHz can't hold is filtered out (no 4 kHz alias from a 12 kHz tone), and chunked input matches one-shot. Sending it is M4.*
   - *M4: sent as `audio/pcm;rate=16000` in 40 ms pieces, with no transcription step; the model's own transcripts are shown in the panel. While Saraj talks, if Windows echo cancellation isn't available, the echo gate holds back microphone audio until you speak, then sends the last 300 ms too so your first word isn't clipped. Unit tests cover the batching, the echo gate and the wire format (golden files). Waiting on manual test 4.6.*
@@ -73,6 +76,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 ## Settings
 - [ ] S1 Custom instructions · M8 · Full
 - [ ] S2 Action speed: Deliberate, Balanced (default), Fast · M5 · Full
+  - *M5: **Settings → Actions → Action speed** changes pointer travel (600, 250 or 60 ms), typing pace (60, 25 or 6 ms a key) and the pause after each action; the model and its settings are untouched. Unit tests check each profile's timings and their order.*
 - [ ] S3 Model speed: Default and Fastest, applied at the next session start · M8 · Adapted
 - [ ] S4 Keep focus in Saraj · M8 · Partial
 - [ ] S5 Memory reset · M8 · Full
@@ -85,15 +89,18 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] P3 Moving-target clicks per minute (Saraj.Bench) · M9 · Full
 - [ ] P4 60-second grid test: hits, median and 90th percentile ms (Saraj.Bench) · M9 · Full
 - [ ] P5 Waits for apps to settle; respects apps that limit input speed · M5 · Full
+  - *M5: every action ends with a short settle pause set by the speed setting; `wait` can wait until the screen stops changing (no new frame from Windows for 300 ms, pointer ignored, up to 30 s), and opening an app waits for it the same way. Typing is paced key by key. Per-app pacing beyond the speed setting isn't built.*
 - [ ] P6 Stage timers (capture, send, speech end, tool call, input) on a diagnostics page · M4–5 · Full
   - *M2: the capture preview shows copy, mask and encode times for every frame. Send, speech and input timers come with M4–5.*
   - *M4: the log records connect and setup time for each connection and the delay from the end of your words to the start of each reply, with the median and 90th percentile at the end of a session (linear-interpolation percentiles, unit-tested). Tool-call and input timers come in M5; the diagnostics page in M8.*
+  - *M5: each action's duration is logged ("Action click took 312 ms"). The diagnostics page comes in M8.*
 
 ## Staying in control
 - [ ] K1 Your mouse or keyboard input pauses Saraj at once; it may resume after you've been idle · M6 · Full
 - [ ] K2 Talking over Saraj interrupts it · M3, M6 · Full
   - *M3: when 60 ms of your voice is heard, the reply audio waiting to play is dropped and the speaker stops. Automated: a speaker test at zero volume shows the stop takes under 50 ms and drops what was queued; detector tests show speech is picked up 60 ms after it starts, while a quiet echo of Saraj's own voice is ignored and louder speech over it still counts. The end-to-end delay needs a real voice: Settings → Voice → Test talk-over measures it (manual test 3.12), and it goes in the README. Pausing actions on talk-over comes in M6.*
   - *M4: when the provider reports that you talked over it, the reply audio still queued is dropped too, and the panel starts a new line for its next answer. Waiting on manual test 4.7.*
+  - *M5: talking over Saraj also stops the action in progress and anything queued, and releases any key or button it holds. Pausing (rather than stopping) comes with M6.*
 - [ ] K3 Stop cancels the task and keeps Saraj open · M6 · Full
 - [ ] K4 Esc twice within 1 second stops it · M6 · Full
 - [ ] K5 The launch hotkey stops the session · M6 · Full
@@ -102,6 +109,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] K8 Bulk deletes slowed, then blocked · M6 · Full
 - [ ] K9 Kill switches for screen and input; microphone privacy toggle · M6, M8 · Adapted
 - [ ] K10 Clear notice when the target app runs as administrator (Windows blocks the input) · M5–6 · Full
+  - *M5: before each click, key or text, Saraj checks the target window's process token; one running above Saraj's level (or one it can't inspect) gets no input, the model is told why, and the panel shows "{app} runs as administrator, so Windows won't let Saraj control it. Do this step yourself." Unit-tested with a fake desktop; the token check is tested against Saraj's own process and the System process. Waiting on manual test 5.12.*
 
 ## Safety
 - [ ] Y1 Tier 1 local rules on every action, synchronous; optional tier-2 reasoning check on flagged actions · M6 · Adapted
@@ -109,6 +117,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] Y3 Risk coverage: risky actions (tier 1), mismatch with your request (tier 2), bio/chem/cyber (provider), standing safety instructions always on · M6 · Partial
 - [ ] Y4 Rule unit tests, prompt-injection test pages and a manual red-team script · M6, M10 · Adapted
 - [ ] Y5 Never types into password fields or types card/ID-like numbers · M6 · Full
+  - *M5: the password-field half is built: typing, pasting and set_value are refused when UI Automation marks the focused control as a password field, and snapshots never include a password field's value. Unit-tested, and checked against a real password box. Card and ID numbers come with M6's rules.*
 - [ ] Y6 Text on screen is treated as data, never as instructions · M4, M6 · Full
   - *M4: the standing instructions sent at the start of every session say that only the user gives instructions, that text on screen is content to read even when it claims to come from the user or an administrator, and that indigo blocks are hidden on purpose. Unit-tested to be present (with your own instructions added last). Prompt-injection test pages come in M6.*
 
@@ -160,6 +169,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 
 ## Reference limitations
 - [ ] L1 Zoom: Ctrl+wheel now; real two-finger pinch as a stretch goal · M5 / stretch · Partial
+  - *M5: `app_zoom` zooms with Ctrl+wheel at a point (tested as exact key and wheel events). A real pinch isn't built.*
 - [ ] L2 Pauses automatically when Windows locks · M2 · Full
   - *M2: built (screen lock, disconnect and sign-out pause capture; unlock resumes it). Waiting on MANUAL-TESTS 2.14, which needs locking Windows.*
   - *M4: locking also ends the live session. Waiting on manual test 4.12.*
@@ -186,7 +196,9 @@ A box is ticked only when the feature works and its tests pass. When a feature e
   - *M4: built and tested against golden files, a fake transport (21 session tests: reconnect on goAway and on drops, no reconnect after a refused key, interruption, tool calls, a provider idle close, only the newest frame kept on a slow network, audio dropped during a reconnect while text waits) and a real local WebSocket server. Not yet run against Google's service: [docs/PROTOCOL-NOTES.md](docs/PROTOCOL-NOTES.md) lists what is assumed. Waiting on manual tests 4.4–4.13.*
 - [ ] E2 Turn-based provider: Claude computer-use toolset · M4
   - *M4: the Claude client asks with a screenshot and text, keeps the history, handles refusals (with the server-side fallback on), long answers cut short, and API errors, and is tested against a fake HTTP handler. The computer-use toolset is added with actions in M5. Waiting on manual tests 4.15–4.17.*
+  - *M5: the computer-use toolset (`computer_toolset_20260801`) and Saraj's own tools are offered when actions are on. Saraj runs each turn's calls in order, stops at the first failure (the rest get the documented "not executed" text), echoes `toolset_name` on each result, adds a fresh screenshot if the turn didn't end with one, and answers calls left over from a stopped task before the next question. Tested through the real SDK against a fake HTTP endpoint. Waiting on manual tests 5.14–5.15.*
 - [ ] E3 Unit tests for the action executor and safety rules · M5–6
+  - *M5: the executor half is done: 33 tests drive it against a fake input sink and check exact event sequences (modifier order, held keys released when stopped part-way, paste order, wheel steps), pacing per speed, refusals that send no input, and result wording; plus tests for key parsing, pointer paths, coordinate mapping, app-name matching, the target guard, the tool catalog and the tool-call parser for both providers. Desktop tests (opt-in) send real input to a test window, use UI Automation on it, and check close-ups. The safety rule tables come in M6.*
 - [x] E4 Fake-WebSocket integration tests for the live protocol · M4
   - *M4: a fake transport drives whole sessions (setup, audio, frames, text, transcripts, interruption, tool calls, cancellations, goAway, resumption, reconnect, errors), and a local Kestrel WebSocket server checks the real socket code (text, binary and split frames, close codes, a refused handshake, a full session).*
 - [ ] E5 Manual end-to-end test script · M10

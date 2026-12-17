@@ -163,7 +163,15 @@ public sealed class ScreenStreamer : IAsyncDisposable
     /// Captures a display right now, whether or not it changed (for a screenshot the model asks for).
     /// Null while paused. <paramref name="deviceName"/> null means the display Saraj would stream now.
     /// </summary>
-    public async Task<SentFrame?> CaptureNowAsync(string? deviceName = null, CancellationToken cancellationToken = default)
+    public Task<SentFrame?> CaptureNowAsync(string? deviceName = null, CancellationToken cancellationToken = default) =>
+        CaptureNowAsync(deviceName, null, cancellationToken);
+
+    /// <summary>
+    /// Like <see cref="CaptureNowAsync(string?, CancellationToken)"/>, cut to <paramref name="region"/> (screen pixels) when
+    /// given: a sharp close-up at the screen's own resolution (up to the usual frame size), with hidden apps painted over
+    /// as always. The region must lie on one display; it picks the display.
+    /// </summary>
+    public async Task<SentFrame?> CaptureNowAsync(string? deviceName, PixelRect? region, CancellationToken cancellationToken)
     {
         if (paused != PauseReasons.None)
         {
@@ -171,6 +179,11 @@ public sealed class ScreenStreamer : IAsyncDisposable
         }
 
         var s = settings();
+        if (region is { } r && deviceName is null)
+        {
+            deviceName = Displays.All().FirstOrDefault(d => d.Bounds.Contains(r.CenterX, r.CenterY))?.DeviceName;
+        }
+
         var (display, reason) = deviceName is null
             ? ChooseDisplay(s)
             : (Displays.All().FirstOrDefault(d => string.Equals(d.DeviceName, deviceName, StringComparison.OrdinalIgnoreCase))
@@ -186,7 +199,7 @@ public sealed class ScreenStreamer : IAsyncDisposable
                 return null;
             }
 
-            return await ProcessAsync(once, display, reason, s, ChangePolicy.Always).ConfigureAwait(false);
+            return await ProcessAsync(once, display, reason, s, ChangePolicy.Always, region).ConfigureAwait(false);
         }
         finally
         {
@@ -292,7 +305,7 @@ public sealed class ScreenStreamer : IAsyncDisposable
     }
 
     private async Task<SentFrame?> ProcessAsync(
-        MonitorCapture source, DisplayInfo display, FocusReason reason, CaptureSettings s, ChangePolicy policy)
+        MonitorCapture source, DisplayInfo display, FocusReason reason, CaptureSettings s, ChangePolicy policy, PixelRect? crop = null)
     {
         var blockList = BlockList.From(s);
 
@@ -347,6 +360,12 @@ public sealed class ScreenStreamer : IAsyncDisposable
         }
 
         var masked = Stopwatch.GetTimestamp();
+        var shown = display.Bounds;
+        if (crop is { } wanted)
+        {
+            (pixels, shown) = Crop(pixels, display.Bounds, wanted);
+        }
+
         var (width, height) = FrameSizing.Fit(pixels.Width, pixels.Height, s.LongEdge);
         var jpeg = await JpegEncoder.EncodeAsync(pixels.Bgra, pixels.Width, pixels.Height, width, height, s.JpegQuality)
             .ConfigureAwait(false);
@@ -361,7 +380,7 @@ public sealed class ScreenStreamer : IAsyncDisposable
 
         return new SentFrame(
             jpeg,
-            new FrameGeometry(display.Bounds, width, height),
+            new FrameGeometry(shown, width, height),
             display,
             reason,
             maskedAreas,
@@ -371,6 +390,82 @@ public sealed class ScreenStreamer : IAsyncDisposable
                 Stopwatch.GetElapsedTime(started, copied),
                 Stopwatch.GetElapsedTime(copied, masked),
                 Stopwatch.GetElapsedTime(masked, encoded)));
+    }
+
+    /// <summary>
+    /// Waits until the screen has been still for <paramref name="still"/> (Windows delivered no new frame), up to
+    /// <paramref name="limit"/>. The pointer isn't counted. True once still; false if it kept changing.
+    /// </summary>
+    public async Task<bool> WaitForStillAsync(TimeSpan still, TimeSpan limit, CancellationToken cancellationToken)
+    {
+        if (paused != PauseReasons.None)
+        {
+            await Task.Delay(still, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+
+        var (display, _) = ChooseDisplay(settings());
+        IDirect3DDevice shared;
+        await captureGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            shared = device ??= CaptureInterop.CreateDevice();
+        }
+        finally
+        {
+            captureGate.Release();
+        }
+
+        // A second, cursor-free capture of the same display, so streaming carries on meanwhile.
+        try
+        {
+            using var watch = new MonitorCapture(display.Handle, shared, showCursor: false);
+            await watch.WaitForFrameAsync(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
+            var started = Stopwatch.GetTimestamp();
+            while (true)
+            {
+                var before = watch.Arrivals;
+                await Task.Delay(still, cancellationToken).ConfigureAwait(false);
+                if (watch.Arrivals == before)
+                {
+                    return true;
+                }
+
+                if (Stopwatch.GetElapsedTime(started) >= limit)
+                {
+                    return false;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or System.Runtime.InteropServices.COMException)
+        {
+            Log.Warn($"Couldn't watch the screen for changes ({ex.Message}); carrying on as if it had settled.");
+            return true;
+        }
+    }
+
+    /// <summary>Cuts a screen region out of a display's pixels. Returns the pixels and the screen area they show.</summary>
+    private static (CapturedPixels Pixels, PixelRect Shown) Crop(CapturedPixels pixels, PixelRect display, PixelRect region)
+    {
+        var area = region.Intersect(display);
+        if (area.IsEmpty)
+        {
+            return (pixels, display);
+        }
+
+        var scaleX = pixels.Width / (double)display.Width;
+        var scaleY = pixels.Height / (double)display.Height;
+        var left = Math.Clamp((int)((area.Left - display.Left) * scaleX), 0, pixels.Width - 1);
+        var top = Math.Clamp((int)((area.Top - display.Top) * scaleY), 0, pixels.Height - 1);
+        var width = Math.Clamp((int)Math.Ceiling(area.Width * scaleX), 1, pixels.Width - left);
+        var height = Math.Clamp((int)Math.Ceiling(area.Height * scaleY), 1, pixels.Height - top);
+        var cut = new byte[width * height * 4];
+        for (var row = 0; row < height; row++)
+        {
+            Buffer.BlockCopy(pixels.Bgra, ((top + row) * pixels.Stride) + (left * 4), cut, row * width * 4, width * 4);
+        }
+
+        return (new CapturedPixels(cut, width, height, pixels.CapturedAt), area);
     }
 
     private static TimeSpan Interval(CaptureSettings s) =>

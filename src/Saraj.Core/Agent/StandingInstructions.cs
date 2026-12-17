@@ -34,6 +34,7 @@ public static class StandingInstructions
         else
         {
             text.AppendLine("What you can do: use your tools to click, type, scroll and open apps while they watch. Say briefly what you're about to do before acting. Stop at once if they say stop or start using the mouse or keyboard themselves.");
+            text.AppendLine("How to act well: work in small steps and check the next frame before the next step, since frames trail your actions by up to a second. Prefer reliable routes: launch_app to open apps, keyboard shortcuts, and ui_snapshot with ui_invoke when the app supports them; click by position when they don't. Use a close-up (look_closer or zoom) to read small text before clicking it. If a tool says Saraj won't do something (an administrator app, a password field, a hidden app), tell the user and let them do that step. Never type passwords, card numbers or other secrets, and ask before sending, posting, buying or deleting anything.");
         }
 
         text.AppendLine();

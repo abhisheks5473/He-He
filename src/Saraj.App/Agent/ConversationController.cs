@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Net.Http;
+using Saraj.Core.Actions;
 using Saraj.Core.Agent;
 using Saraj.Core.Audio;
 using Saraj.Core.Logging;
@@ -39,12 +40,16 @@ internal sealed class ConversationController : IAsyncDisposable
     /// <summary>Audio kept with no session, so the start of the words that wake one up is sent too.</summary>
     private const int IdlePreRollBytes = 16000 * 2 / 2;
 
+    /// <summary>Most tool-call rounds for one typed request on the turn-based provider.</summary>
+    private const int MaxClaudeSteps = 25;
+
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
 
     private readonly Func<SarajSettings> settings;
     private readonly Func<bool> voiceWanted;
     private readonly VoiceEngine voice;
     private readonly ScreenStreamer streamer;
+    private readonly ActionRunner actions;
     private readonly EchoGate echoGate = new();
     private readonly TranscriptLog transcript = new();
     private readonly LatencyTracker latency = new();
@@ -57,6 +62,7 @@ internal sealed class ConversationController : IAsyncDisposable
     private GeminiLiveSession? live;
     private Task? starting;
     private ClaudeTurnSession? turns;
+    private CancellationTokenSource claudeStop = new();
     private int preRollBytes;
     private bool locked;
     private UsageReport? lastUsage;
@@ -70,7 +76,13 @@ internal sealed class ConversationController : IAsyncDisposable
         this.voiceWanted = voiceWanted;
         this.voice = voice;
         streamer = new ScreenStreamer(() => settings().Capture);
-        streamer.FrameSent += (_, frame) => live?.SendFrame(frame.Jpeg);
+        streamer.FrameSent += (_, frame) =>
+        {
+            actions!.NoteFrame(frame.Geometry);
+            live?.SendFrame(frame.Jpeg);
+        };
+        actions = new ActionRunner(settings, streamer);
+        actions.Activity += (_, activity) => Publish(activity.Text, problem: activity.IsProblem);
         geminiEndpoint = new GeminiKeyEndpoint(() => ReadKey(SecretKind.GeminiApiKey), Http);
         quietTimer = new Timer(_ => OnQuiet(), null, Timeout.Infinite, Timeout.Infinite);
 
@@ -126,6 +138,7 @@ internal sealed class ConversationController : IAsyncDisposable
         }
         if (Provider == ProviderKind.ClaudeTurns)
         {
+            StopActing("you asked something new"); // a new request replaces a task still running
             await AskClaudeAsync(text);
             return;
         }
@@ -150,11 +163,16 @@ internal sealed class ConversationController : IAsyncDisposable
     }
 
     /// <summary>The panel closed: end the session so nothing streams in the background.</summary>
-    public Task PanelHiddenAsync() => CloseLiveAsync("Session ended when the panel closed.");
+    public Task PanelHiddenAsync()
+    {
+        StopActing("the panel closed");
+        return CloseLiveAsync("Session ended when the panel closed.");
+    }
 
     /// <summary>Provider, model or key changed: the next question starts a fresh session with them.</summary>
     public async Task RestartAsync()
     {
+        StopActing("settings changed");
         turns?.Dispose();
         turns = null;
         await CloseLiveAsync("Connection settings changed. The next question starts a new session.");
@@ -217,10 +235,13 @@ internal sealed class ConversationController : IAsyncDisposable
         voice.StateChanged -= OnVoiceStateChanged;
         voice.SpeechStarted -= OnSpeechStarted;
         voice.SpeechEnded -= OnSpeechEnded;
+        StopActing("Saraj is closing");
         await CloseLiveAsync(null);
+        actions.Dispose();
         await streamer.DisposeAsync();
         await quietTimer.DisposeAsync();
         turns?.Dispose();
+        claudeStop.Dispose();
     }
 
     private async Task StartLiveAsync()
@@ -233,7 +254,8 @@ internal sealed class ConversationController : IAsyncDisposable
             Voice = provider.LiveVoice,
             FrameDetail = provider.FrameDetail,
             SilenceDurationMs = all.Voice.EndOfSpeechMs,
-            SystemInstruction = StandingInstructions.Build(StandingInstructions.Abilities.SeeAndTalk, provider.CustomInstructions, DateTimeOffset.Now),
+            SystemInstruction = StandingInstructions.Build(Abilities(), provider.CustomInstructions, DateTimeOffset.Now),
+            Tools = all.Actions.Enabled ? ToolCatalog.LiveDeclarations(all.Actions.LiveCoordinates) : [],
         };
         var session = new GeminiLiveSession(options, geminiEndpoint, () => new WebSocketTransport());
         session.AudioReceived += OnReplyAudio;
@@ -241,6 +263,7 @@ internal sealed class ConversationController : IAsyncDisposable
         session.Interrupted += OnInterrupted;
         session.TurnComplete += OnTurnComplete;
         session.ToolCallRequested += OnToolCall;
+        session.ToolCallsCancelled += (_, ids) => actions.Cancel(ids);
         session.Usage += OnUsage;
         session.StateChanged += OnLiveStateChanged;
         session.Ended += OnLiveEnded;
@@ -317,29 +340,44 @@ internal sealed class ConversationController : IAsyncDisposable
             return;
         }
 
-        var provider = settings().Provider;
+        var all = settings();
+        var provider = all.Provider;
         turns ??= new ClaudeTurnSession(
             ClaudeClientFactory.Create(key),
             new ClaudeTurnOptions
             {
                 Model = provider.ClaudeModel,
-                SystemInstruction = StandingInstructions.Build(StandingInstructions.Abilities.SeeAndTalk, provider.CustomInstructions, DateTimeOffset.Now),
+                SystemInstruction = StandingInstructions.Build(Abilities(), provider.CustomInstructions, DateTimeOffset.Now),
+                ComputerUse = all.Actions.Enabled,
+                Tools = all.Actions.Enabled ? ToolCatalog.ForTurns() : [],
             });
 
+        var stop = claudeStop.Token;
         Publish("Looking at your screen…");
         latency.UserFinished(clock.Elapsed);
-        var frame = locked ? null : await streamer.CaptureNowAsync();
+        var screenshot = locked ? null : await actions.ScreenshotForTurnAsync(stop);
         Publish("Thinking…");
         try
         {
-            var reply = await turns.AskAsync(text, frame?.Jpeg);
+            var reply = await turns.AskAsync(text, screenshot, stop);
             var ms = latency.ReplyStarted(clock.Elapsed);
-            lock (transcript)
+
+            // With actions on, Claude works in steps: run its tool calls, send the results with a fresh screenshot,
+            // and repeat until it answers without asking for more, or the step limit is reached.
+            var steps = 0;
+            while (reply.ToolCalls.Count > 0 && !stop.IsCancellationRequested && steps < MaxClaudeSteps)
             {
-                transcript.AddReply(reply.CutShort ? reply.Text + " …" : reply.Text);
+                steps++;
+                ShowClaudeText(reply.Text);
+                var results = await actions.RunTurnAsync(reply.ToolCalls, stop);
+                Publish("Thinking…");
+                reply = await turns.ContinueAsync(results, stop);
             }
 
-            Publish(ms is null ? "Ready." : $"Answered in {ms / 1000:0.0} s.");
+            ShowClaudeText(reply.CutShort ? reply.Text + " …" : reply.Text);
+            Publish(steps >= MaxClaudeSteps
+                ? $"Stopped after {MaxClaudeSteps} steps. Ask again to carry on."
+                : ms is null ? "Ready." : $"Answered in {ms / 1000:0.0} s{(steps > 0 ? $", {steps} step{(steps == 1 ? "" : "s")} of actions" : "")}.");
         }
         catch (LiveSessionException ex)
         {
@@ -347,6 +385,44 @@ internal sealed class ConversationController : IAsyncDisposable
             Log.Warn($"Claude turn failed: {ex.Ended.Reason} {ex.Ended.Detail}");
             Publish(ex.Ended.Message, problem: true, needsSettings: ex.Ended.Reason is SessionEndReason.NotAuthorized or SessionEndReason.Rejected);
         }
+        catch (OperationCanceledException)
+        {
+            latency.Cancel();
+            Publish("Stopped.");
+        }
+    }
+
+    private void ShowClaudeText(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        lock (transcript)
+        {
+            transcript.AddReply(text);
+        }
+
+        Publish(null);
+    }
+
+    private StandingInstructions.Abilities Abilities() =>
+        settings().Actions.Enabled ? StandingInstructions.Abilities.Act : StandingInstructions.Abilities.SeeAndTalk;
+
+    /// <summary>Stops any action in progress (live or turn-based) and releases held keys and buttons.</summary>
+    private void StopActing(string why)
+    {
+        actions.StopAll(why);
+        var old = Interlocked.Exchange(ref claudeStop, new CancellationTokenSource());
+        old.Cancel();
+    }
+
+    private async Task RunToolCallAsync(GeminiLiveSession session, ToolCall call)
+    {
+        var result = await actions.RunLiveAsync(call, session.SendFrame);
+        session.SendToolResult(result);
+        ResetQuietTimer();
     }
 
     private void OnAudioCaptured(object? sender, byte[] pcm)
@@ -456,6 +532,7 @@ internal sealed class ConversationController : IAsyncDisposable
     private void OnInterrupted(object? sender, EventArgs e)
     {
         voice.InterruptPlayback();
+        StopActing("you talked over Saraj");
         lock (transcript)
         {
             transcript.EndTurn();
@@ -474,9 +551,11 @@ internal sealed class ConversationController : IAsyncDisposable
 
     private void OnToolCall(object? sender, ToolCall call)
     {
-        // No tools are offered until milestone 5; answer anything unexpected so the model doesn't wait.
-        Log.Warn($"Live: unexpected tool call {call.Name}; answered as unavailable.");
-        live?.SendToolResult(new ToolResult(call.Id, call.Name, new Dictionary<string, object?> { ["error"] = "Actions aren't available in this version of Saraj." }));
+        if (sender is GeminiLiveSession session)
+        {
+            // Runs in the background; the executor takes the calls one at a time, in order.
+            _ = RunToolCallAsync(session, call);
+        }
     }
 
     private void OnUsage(object? sender, UsageReport usage)
@@ -513,6 +592,7 @@ internal sealed class ConversationController : IAsyncDisposable
         }
 
         quietTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        StopActing("the session ended");
         latency.Cancel();
         ClearPreRoll();
         voice.InterruptPlayback();
@@ -541,6 +621,7 @@ internal sealed class ConversationController : IAsyncDisposable
         streamer.SetPaused(PauseReasons.Locked, isLocked);
         if (isLocked)
         {
+            StopActing("Windows locked");
             _ = CloseLiveAsync("Session ended when Windows locked.");
         }
     }

@@ -73,6 +73,35 @@
 
         <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
 
+        <TextBlock Text="Actions" Style="{StaticResource Saraj.Heading}" />
+        <TextBlock Margin="0,4,0,4" Style="{StaticResource Saraj.Body}"
+                   Text="When this is on, Saraj can click, type, scroll and open apps when you ask it to. It never types into password fields, won't act in apps you hid from it, and can't control apps running as administrator." />
+        <TextBlock Margin="0,0,0,6" Style="{StaticResource Saraj.Body}" Foreground="{StaticResource Saraj.SaffronBrush}"
+                   Text="Preview: review pauses before sending or deleting, and the Stop and Esc Esc controls, arrive in the next version. Until then, closing the panel, talking over Saraj or locking Windows stops it." />
+        <CheckBox x:Name="ActionsBox" Style="{StaticResource Saraj.Check}" Margin="0,6,0,0"
+                  Content="Let Saraj act on this PC" AutomationProperties.Name="Let Saraj act on this PC" />
+        <Grid Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Text="Action speed" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <ComboBox x:Name="SpeedPicker" Grid.Row="0" Grid.Column="1" Margin="0,2"
+                      AutomationProperties.Name="How fast Saraj moves the pointer and types" />
+            <TextBlock Grid.Row="1" Text="Live positions" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <ComboBox x:Name="PositionsPicker" Grid.Row="1" Grid.Column="1" Margin="0,6,0,2"
+                      AutomationProperties.Name="How the live model gives screen positions" />
+        </Grid>
+        <Button Margin="0,12,0,0" HorizontalAlignment="Left" Style="{StaticResource Saraj.PrimaryButton}"
+                Content="Save action settings" Click="OnSaveActions" />
+        <TextBlock x:Name="ActionsNote" Margin="0,8,0,0" Style="{StaticResource Saraj.Body}" />
+
+        <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
+
         <TextBlock Text="Launch shortcut" Style="{StaticResource Saraj.Heading}" />
         <TextBlock Margin="0,4,0,6" Style="{StaticResource Saraj.Body}"
                    Text="Opens and hides the panel from any app. Shortcuts already used by Windows or another app on this PC can't be picked." />

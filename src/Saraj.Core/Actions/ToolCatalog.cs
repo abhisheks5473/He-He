@@ -1,0 +1,147 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Saraj.Core.Agent;
+
+namespace Saraj.Core.Actions;
+
+/// <summary>How a provider writes parameter schemas.</summary>
+public enum SchemaStyle
+{
+    /// <summary>Gemini: the OpenAPI subset with upper-case type names ("OBJECT", "STRING").</summary>
+    Gemini,
+
+    /// <summary>Standard JSON Schema with lower-case type names, as the Anthropic API takes it.</summary>
+    JsonSchema,
+}
+
+/// <summary>A tool Saraj offers the model, written once and rendered for each provider.</summary>
+public sealed record SarajTool(string Name, string Description, IReadOnlyList<ToolParameter> Parameters)
+{
+    public JsonElement Schema(SchemaStyle style)
+    {
+        var properties = new JsonObject();
+        foreach (var p in Parameters)
+        {
+            var property = new JsonObject
+            {
+                ["type"] = Type(p.Type, style),
+                ["description"] = p.Description,
+            };
+            if (p.Choices is { Count: > 0 } choices)
+            {
+                property["enum"] = new JsonArray([.. choices.Select(c => (JsonNode)JsonValue.Create(c))]);
+            }
+
+            properties[p.Name] = property;
+        }
+
+        var schema = new JsonObject { ["type"] = Type("object", style), ["properties"] = properties };
+        var required = Parameters.Where(p => p.Required).Select(p => (JsonNode)JsonValue.Create(p.Name)).ToArray();
+        if (required.Length > 0)
+        {
+            schema["required"] = new JsonArray(required);
+        }
+
+        return JsonSerializer.SerializeToElement(schema);
+    }
+
+    private static string Type(string type, SchemaStyle style) => style == SchemaStyle.Gemini ? type.ToUpperInvariant() : type;
+}
+
+/// <param name="Type">"string", "integer", "number", "boolean" or "object".</param>
+public sealed record ToolParameter(string Name, string Type, string Description, bool Required = true, IReadOnlyList<string>? Choices = null);
+
+/// <summary>
+/// The tools the model can call. The live provider gets all of them. The turn-based provider has Claude's own
+/// computer-use toolset for pointer, keys and screenshots, plus the ones here it doesn't cover.
+/// </summary>
+public static class ToolCatalog
+{
+    public static IReadOnlyList<SarajTool> ForLive(CoordinateSpace space) => [.. PointerAndKeys(space), .. Shared(space)];
+
+    public static IReadOnlyList<SarajTool> ForTurns() => [.. Shared(CoordinateSpace.FramePixels)];
+
+    /// <summary>Live declarations: run without pausing the conversation, so Saraj can talk while it acts.</summary>
+    public static IReadOnlyList<ToolDeclaration> LiveDeclarations(CoordinateSpace space) =>
+        ForLive(space).Select(t => new ToolDeclaration(t.Name, t.Description, t.Schema(SchemaStyle.Gemini), NonBlocking: true)).ToList();
+
+    private static IEnumerable<SarajTool> PointerAndKeys(CoordinateSpace space)
+    {
+        var where = CoordinateMapper.Explain(space);
+        ToolParameter X(string name = "x", bool required = true) => new(name, "number", "Horizontal position. " + where, required);
+        ToolParameter Y(string name = "y", bool required = true) => new(name, "number", "Vertical position.", required);
+        var modifiers = new ToolParameter("modifiers", "string", "Modifier keys held during the action, joined with +, like \"ctrl\" or \"ctrl+shift\".", Required: false);
+
+        yield return new("click", "Click a point on the screen. Move there, then click.", [
+            X(), Y(),
+            new("button", "string", "Mouse button; left if left out.", Required: false, ["left", "right", "middle"]),
+            new("clicks", "integer", "1 for a click, 2 for a double click, 3 for a triple click. 1 if left out.", Required: false),
+            modifiers,
+        ]);
+        yield return new("move_pointer", "Move the pointer without clicking, for hover menus and tooltips.", [X(), Y()]);
+        yield return new("drag", "Press the left button at one point, move to another and release: for sliders, selecting text, moving items.", [
+            X("from_x"), Y("from_y"), X("to_x"), Y("to_y"), modifiers,
+        ]);
+        yield return new("scroll", "Turn the mouse wheel over a point (or where the pointer is).", [
+            new("direction", "string", "Which way the content moves into view.", Choices: ["up", "down", "left", "right"]),
+            new("amount", "integer", "Wheel steps, about 3 lines each. 1 to 50."),
+            X(required: false), Y(required: false), modifiers,
+        ]);
+        yield return new("type_text", "Type text into the focused control, key by key. For more than a few lines, use paste_text.", [
+            new("text", "string", "The text. New lines press Enter."),
+            new("press_enter", "boolean", "Press Enter afterwards.", Required: false),
+        ]);
+        yield return new("press_keys", "Press a key or a shortcut in the active app, like \"ctrl+s\", \"alt+tab\", \"enter\", \"f5\" or \"win+d\".", [
+            new("keys", "string", "Modifiers first, joined with +."),
+            new("repeat", "integer", "Press it this many times (1 to 100). 1 if left out.", Required: false),
+        ]);
+        yield return new("hold_keys", "Hold a key or shortcut down for a while, then release it.", [
+            new("keys", "string", "Modifiers first, joined with +."),
+            new("seconds", "number", "How long, up to 30."),
+        ]);
+        yield return new("wait", "Wait for an app to load or an animation to end.", [
+            new("seconds", "number", "How long, up to 30."),
+            new("until_screen_settles", "boolean", "Stop waiting as soon as the screen stops changing.", Required: false),
+        ]);
+        yield return new("screenshot", "Get a fresh frame now, instead of waiting for the next one.", [
+            new("display", "integer", "Which display, 1 for the first; the one you see if left out.", Required: false),
+        ]);
+        yield return new("look_closer", "Get a sharp close-up of part of the screen, to read small text. Keep using full-frame positions afterwards.", [
+            X("x0"), Y("y0"), X("x1"), Y("y1"),
+        ]);
+    }
+
+    private static IEnumerable<SarajTool> Shared(CoordinateSpace space)
+    {
+        var where = CoordinateMapper.Explain(space);
+        yield return new("app_zoom", "Zoom the content of the app under the pointer with Ctrl+wheel (Windows' stand-in for a pinch).", [
+            new("direction", "string", "Zoom in or out.", Choices: ["in", "out"]),
+            new("steps", "integer", "Wheel steps, 1 to 20. 1 if left out.", Required: false),
+            new("x", "number", "Where to zoom, if not at the pointer. " + where, Required: false),
+            new("y", "number", "Vertical position, with x.", Required: false),
+        ]);
+        yield return new("paste_text", "Paste text into the focused control in one go. The user's clipboard is put back afterwards and the text stays out of clipboard history.", [
+            new("text", "string", "The text to paste."),
+        ]);
+        yield return new("launch_app", "Open an app from the Start menu by name, like \"Notepad\", \"Settings\" or \"Microsoft Edge\".", [
+            new("name", "string", "The app's name; close is fine."),
+        ]);
+        yield return new("windows_search", "Search Windows from the Start menu: apps, settings pages and files.", [
+            new("query", "string", "What to search for."),
+            new("open_top_result", "boolean", "Open the top result with Enter.", Required: false),
+        ]);
+        yield return new("switch_virtual_desktop", "Move to the next virtual desktop on the left or right.", [
+            new("direction", "string", "Which way.", Choices: ["left", "right"]),
+        ]);
+        yield return new("switch_display", "Stream another display from now on (1 is the first). get_context lists them.", [
+            new("display", "integer", "The display's number."),
+        ]);
+        yield return new("ui_snapshot", "List the controls in the active window (buttons, fields, menus) with their names and positions, from Windows UI Automation. More reliable than guessing from the frame when it works.", []);
+        yield return new("ui_invoke", "Act on a control from the latest ui_snapshot by its id.", [
+            new("id", "string", "The control's id, like \"e12\"."),
+            new("action", "string", "What to do.", Choices: ["invoke", "toggle", "select", "expand", "collapse", "focus", "set_value"]),
+            new("value", "string", "The new text, for set_value.", Required: false),
+        ]);
+        yield return new("get_context", "Find out what \"this\" refers to: the active app and window, the focused control, the selected text, the pointer and the displays.", []);
+    }
+}

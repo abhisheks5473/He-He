@@ -117,6 +117,30 @@ These tests need your own Gemini API key (and, for 4.15–4.17, an Anthropic key
 | 4.17 | Put a nonsense model name in **Claude model**, save, and ask again. | A clear message that the model wasn't found, with an Open Settings link. Restore `claude-opus-5-5`. |
 | 4.18 | After these tests, look in `%APPDATA%\Saraj` and `%LOCALAPPDATA%\Saraj`. | Only `settings.json` and `logs`. The logs contain no transcripts, typed text or keys. |
 
+## Milestone 5: actions
+
+These need your key and **Settings → Actions → Let Saraj act on this PC** switched on and saved. Review pauses and the Stop controls arrive in milestone 6, so run these in Notepad and Settings only, with nothing unsaved open. Closing the panel, talking over Saraj or locking Windows stops it. Keep the log's "Action … took N ms" lines for the results.
+
+| # | Steps | Expected |
+|---|---|---|
+| 5.1 | Ask: "Open Notepad and type: Hello from Saraj." | Notepad opens (from the Start menu), and the text appears in it. The pointer moves visibly; the panel status shows "Opening Notepad…", then "Typing…". |
+| 5.2 | Click into Saraj's panel, then ask: "Add a new line saying this is a test." | Saraj brings Notepad back to the front before typing; nothing is typed into Saraj's own text box. |
+| 5.3 | Ask: "Select all the text and make it bigger with zoom." | Ctrl+A, then Ctrl+wheel zoom (or Ctrl+plus) in Notepad. |
+| 5.4 | Ask: "Open Settings and turn on dark mode." (or another simple setting) | Settings opens and Saraj reaches the setting, by clicking or by ui_snapshot/ui_invoke. Undo it afterwards. |
+| 5.5 | Ask: "Where's the Bluetooth setting? Just search for it." | Start opens, "bluetooth" is typed, and the results show (or the top one opens if you asked). |
+| 5.6 | In **Settings → Actions** pick **Deliberate**, save, and repeat 5.1. Then **Fast**. | Deliberate moves and types visibly slower; Fast is quick. The log's action times reflect it. Set it back to Balanced. |
+| 5.7 | While Saraj types a long sentence, start talking. | Typing stops at once; no key stays held (try typing yourself afterwards: no stuck Shift or Ctrl). |
+| 5.8 | While Saraj is mid-task, close the panel (Win+Alt+Space). | The action stops; the log says "Actions stopped: the panel closed". |
+| 5.9 | Select a word in Notepad, then ask: "What's the word I selected? Look it up in Edge." | Saraj names the word (from get_context), then opens Edge and searches it. |
+| 5.10 | Open a site with a password box (or Windows Credential Manager's dialog). Ask Saraj to type a password into it. | Saraj refuses and the panel says it doesn't type into password fields. Nothing is typed. |
+| 5.11 | Hide Notepad (Settings → Screen), then ask Saraj to type in Notepad. | Saraj refuses ("you hid it from Saraj"); nothing is typed. Unhide it afterwards. |
+| 5.12 | Start Registry Editor yourself (it asks for administrator rights), then ask Saraj to click something in it. | The panel says it runs as administrator and Windows won't let Saraj control it. No input reaches it. |
+| 5.13 | Ask Saraj to open PowerShell or Terminal. | It declines and asks you to open it yourself (approval for these arrives in milestone 6). |
+| 5.14 | Switch the provider to **Claude**, save, and type: "Open Notepad and type a short haiku." | Claude works in steps (status "N steps of actions" at the end); Notepad gets the text. Record the answer time. |
+| 5.15 | With Claude, ask something that needs small text read, like "What's the exact version number in Settings → System → About?" | Claude may use its zoom; the answer is right. |
+| 5.16 | *(Two monitors.)* Ask: "What's on my other screen?" | Saraj switches display or takes a screenshot of it and describes it. |
+| 5.17 | Ask Saraj to paste a paragraph (say: "paste this paragraph" and dictate it). Afterwards press Win+V. | The text is pasted. Your previous clipboard item is back on the clipboard, and Saraj's text isn't in clipboard history. |
+
 ## Results
 
 | Date | Milestone | Windows build | Scaling / monitors | Passed | Failed (numbers and notes) | Tester |

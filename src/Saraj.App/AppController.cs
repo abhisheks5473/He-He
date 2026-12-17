@@ -8,6 +8,7 @@ using Saraj.App.Panel;
 using Saraj.App.SettingsUi;
 using Saraj.App.Tray;
 using Saraj.Core;
+using Saraj.Core.Actions;
 using Saraj.Core.Agent;
 using Saraj.Core.Audio;
 using Saraj.Core.Capture;
@@ -16,6 +17,7 @@ using Saraj.Core.Logging;
 using Saraj.Core.Settings;
 using Saraj.Platform.Audio;
 using Saraj.Platform.Hotkeys;
+using Saraj.Platform.Input;
 using Saraj.Platform.Session;
 
 namespace Saraj.App;
@@ -43,6 +45,7 @@ internal sealed class AppController : IDisposable
         this.loadResult = loadResult;
         settings = loadResult.Settings;
 
+        ForegroundTracker.Start(); // remembers the app you were in when you click into Saraj's panel
         voice = new VoiceEngine(settings.Voice);
         conversation = new ConversationController(() => settings, voice, session, () => panel?.WantsVoice ?? false);
         panel = new PanelWindow(settings, SaveSettings, voice, conversation, ShowSettings)
@@ -90,6 +93,19 @@ internal sealed class AppController : IDisposable
         {
             await conversation.RestartAsync();
         }
+    }
+
+    public ActionSettings ActionSettings => settings.Actions;
+
+    public async Task UpdateActionSettingsAsync(ActionSettings updated)
+    {
+        ArgumentNullException.ThrowIfNull(updated);
+        settings.Actions = updated.Normalize();
+        SaveSettings();
+        Log.Info($"Action settings saved: {(updated.Enabled ? "on" : "off")}, speed {updated.Speed}, live positions {updated.LiveCoordinates}.");
+
+        // Tools are set when a session starts, so start afresh.
+        await conversation.RestartAsync();
     }
 
     /// <summary>A Settings voice test ended: keep the microphone on only if the panel is listening.</summary>
@@ -174,6 +190,7 @@ internal sealed class AppController : IDisposable
 
     public void Dispose()
     {
+        ForegroundTracker.Stop();
         hotkey.Dispose();
         tray.Dispose();
         settingsWindow?.Close();
