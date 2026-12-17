@@ -5,9 +5,11 @@ using Saraj.Core.Actions;
 using Saraj.Core.Agent;
 using Saraj.Core.Audio;
 using Saraj.Core.Logging;
+using Saraj.Core.Safety;
 using Saraj.Core.Settings;
 using Saraj.Platform.Audio;
 using Saraj.Platform.Capture;
+using Saraj.Platform.Input;
 using Saraj.Platform.Security;
 using Saraj.Platform.Session;
 using Saraj.Providers.Claude;
@@ -20,7 +22,18 @@ namespace Saraj.App.Agent;
 /// <param name="Status">A short line about the connection, or a problem.</param>
 /// <param name="IsProblem">True when something needs the user's attention.</param>
 /// <param name="NeedsSettings">True when the fix is in Settings → Connection.</param>
-internal sealed record ConversationView(string Status, string? You, string? Saraj, bool IsProblem = false, bool NeedsSettings = false);
+/// <param name="Review">An action waiting for your approval, shown as a card.</param>
+/// <param name="Paused">Why Saraj isn't acting right now, if it's paused.</param>
+/// <param name="Acting">True while Saraj is in the middle of a task (Stop shows).</param>
+internal sealed record ConversationView(
+    string Status,
+    string? You,
+    string? Saraj,
+    bool IsProblem = false,
+    bool NeedsSettings = false,
+    ReviewRequest? Review = null,
+    PauseReason Paused = PauseReason.None,
+    bool Acting = false);
 
 /// <summary>
 /// Runs the conversation with the chosen provider. On the live provider, one session carries both voice and typing:
@@ -63,6 +76,10 @@ internal sealed class ConversationController : IAsyncDisposable
     private Task? starting;
     private ClaudeTurnSession? turns;
     private CancellationTokenSource claudeStop = new();
+    private readonly Timer tickTimer;
+    private InputHooks? hooks;
+    private int reviewTextStart;
+    private int controlTextStart;
     private int preRollBytes;
     private bool locked;
     private UsageReport? lastUsage;
@@ -81,8 +98,17 @@ internal sealed class ConversationController : IAsyncDisposable
             actions!.NoteFrame(frame.Geometry);
             live?.SendFrame(frame.Jpeg);
         };
-        actions = new ActionRunner(settings, streamer);
+        actions = new ActionRunner(settings, streamer, clock, SecondCheck, RecentWords);
         actions.Activity += (_, activity) => Publish(activity.Text, problem: activity.IsProblem);
+        actions.Reviews.Changed += (_, review) => OnReviewChanged(review);
+        actions.Arbiter.Changed += (_, _) => Publish(null);
+        actions.Arbiter.StopRequested += (_, why) =>
+        {
+            Interlocked.Exchange(ref claudeStop, new CancellationTokenSource()).Cancel();
+            Publish($"Stopped ({why}).");
+        };
+        tickTimer = new Timer(_ => actions.Arbiter.Tick(clock.Elapsed), null, 250, 250);
+        voice.Snap += (_, _) => actions.Reviews.Approve("with a snap", deliberate: false);
         geminiEndpoint = new GeminiKeyEndpoint(() => ReadKey(SecretKind.GeminiApiKey), Http);
         quietTimer = new Timer(_ => OnQuiet(), null, Timeout.Infinite, Timeout.Infinite);
 
@@ -173,6 +199,7 @@ internal sealed class ConversationController : IAsyncDisposable
     public async Task RestartAsync()
     {
         StopActing("settings changed");
+        actions.NewSession();
         turns?.Dispose();
         turns = null;
         await CloseLiveAsync("Connection settings changed. The next question starts a new session.");
@@ -236,6 +263,8 @@ internal sealed class ConversationController : IAsyncDisposable
         voice.SpeechStarted -= OnSpeechStarted;
         voice.SpeechEnded -= OnSpeechEnded;
         StopActing("Saraj is closing");
+        StopHooks();
+        await tickTimer.DisposeAsync();
         await CloseLiveAsync(null);
         actions.Dispose();
         await streamer.DisposeAsync();
@@ -292,6 +321,12 @@ internal sealed class ConversationController : IAsyncDisposable
         }
 
         streamer.Start();
+        actions.NewSession();
+        if (all.Actions.Enabled)
+        {
+            StartHooks();
+        }
+
         if (voice.State == VoiceState.Listening)
         {
             Publish("Live. Speak or type; Saraj sees your screen.");
@@ -365,6 +400,11 @@ internal sealed class ConversationController : IAsyncDisposable
             // With actions on, Claude works in steps: run its tool calls, send the results with a fresh screenshot,
             // and repeat until it answers without asking for more, or the step limit is reached.
             var steps = 0;
+            if (reply.ToolCalls.Count > 0)
+            {
+                StartHooks();
+            }
+
             while (reply.ToolCalls.Count > 0 && !stop.IsCancellationRequested && steps < MaxClaudeSteps)
             {
                 steps++;
@@ -375,6 +415,12 @@ internal sealed class ConversationController : IAsyncDisposable
             }
 
             ShowClaudeText(reply.CutShort ? reply.Text + " …" : reply.Text);
+            actions.Arbiter.TaskEnded();
+            if (live is null)
+            {
+                StopHooks();
+            }
+
             Publish(steps >= MaxClaudeSteps
                 ? $"Stopped after {MaxClaudeSteps} steps. Ask again to carry on."
                 : ms is null ? "Ready." : $"Answered in {ms / 1000:0.0} s{(steps > 0 ? $", {steps} step{(steps == 1 ? "" : "s")} of actions" : "")}.");
@@ -406,6 +452,148 @@ internal sealed class ConversationController : IAsyncDisposable
 
         Publish(null);
     }
+
+    /// <summary>The optional second check, when it's on and an Anthropic key is saved.</summary>
+    private ClaudeSecondCheck? SecondCheck()
+    {
+        var actionSettings = settings().Actions;
+        return actionSettings.SecondCheck && ReadKey(SecretKind.AnthropicApiKey) is { } key
+            ? new ClaudeSecondCheck(ClaudeClientFactory.Create(key), actionSettings.SecondCheckModel)
+            : null;
+    }
+
+    /// <summary>Your last few lines, spoken or typed, for the second check.</summary>
+    private string RecentWords()
+    {
+        lock (transcript)
+        {
+            return string.Join("\n", transcript.Entries.Where(e => e.Speaker == Speaker.User).TakeLast(4).Select(e => "You: " + e.Text));
+        }
+    }
+
+    /// <summary>The tray's screen kill switch. Off: no frames, screenshots or close-ups until it's back on.</summary>
+    public void SetScreenAllowed(bool allowed)
+    {
+        streamer.SetPaused(PauseReasons.User, !allowed);
+        Log.Info(allowed ? "Screen sharing turned back on." : "Screen sharing turned off from the tray.");
+        Publish(allowed
+            ? "Saraj can see the screen again."
+            : "Screen sharing is off: Saraj sees nothing until you turn it back on in the tray menu.", problem: !allowed);
+    }
+
+    /// <summary>The Stop button: ends the task, keeps the session.</summary>
+    public void StopActions(string why) => actions.Arbiter.Stop(why);
+
+    /// <summary>Continue (or Enter): Saraj carries on after you took over.</summary>
+    public void ContinueActions() => actions.Arbiter.Continue();
+
+    public bool IsPaused => actions.Arbiter.Paused != PauseReason.None;
+
+    public bool ReviewPending => actions.Reviews.Pending is not null;
+
+    public void ApproveReview(string how) => actions.Reviews.Approve(how);
+
+    public void DeclineReview(string how) => actions.Reviews.Decline(how);
+
+    /// <summary>Watches your mouse and keyboard while Saraj may act. Only whether you pressed a key (and if it was Esc) is noted.</summary>
+    private void StartHooks()
+    {
+        lock (gate)
+        {
+            if (hooks is not null)
+            {
+                return;
+            }
+
+            try
+            {
+                hooks = InputHooks.Start(clock);
+            }
+            catch (InvalidOperationException ex)
+            {
+                Log.Warn($"Input hooks didn't start: {ex.Message}");
+                return;
+            }
+
+            hooks.Input += (_, e) =>
+            {
+                if (e.IsKey)
+                {
+                    actions.Arbiter.UserKey(e.At, e.IsEscape);
+                }
+                else
+                {
+                    actions.Arbiter.UserInput(e.At);
+                }
+            };
+        }
+
+        Log.Info("Watching for your mouse and keyboard while Saraj can act.");
+    }
+
+    private void StopHooks()
+    {
+        InputHooks? old;
+        lock (gate)
+        {
+            old = hooks;
+            hooks = null;
+        }
+
+        if (old is not null)
+        {
+            old.Dispose();
+            Log.Info("Stopped watching the mouse and keyboard.");
+        }
+    }
+
+    private void OnReviewChanged(ReviewRequest? review)
+    {
+        lock (transcript)
+        {
+            // Only words said after the card appeared can answer it.
+            reviewTextStart = transcript.Last(Speaker.User)?.Length ?? 0;
+        }
+
+        Publish(review is null ? null : "Waiting for your approval.");
+    }
+
+    /// <summary>"Yes" or "no" for a waiting review; "stop" or "continue" during a task. Only new words count.</summary>
+    private void HandleSpokenControl()
+    {
+        string said;
+        lock (transcript)
+        {
+            said = transcript.Last(Speaker.User) ?? "";
+        }
+
+        if (actions.Reviews.Pending is not null)
+        {
+            actions.Reviews.AnswerSpoken(Since(said, reviewTextStart));
+            return;
+        }
+
+        if (!actions.Arbiter.InTask(clock.Elapsed) && actions.Arbiter.Paused == PauseReason.None)
+        {
+            controlTextStart = said.Length;
+            return;
+        }
+
+        switch (SpokenAnswer.Control(Since(said, controlTextStart)))
+        {
+            case SpokenCommand.Stop:
+                controlTextStart = said.Length;
+                actions.Arbiter.Stop("you said stop");
+                break;
+            case SpokenCommand.Continue:
+                controlTextStart = said.Length;
+                actions.Arbiter.Continue();
+                break;
+        }
+    }
+
+    /// <summary>The text after <paramref name="start"/>, or all of it when a new line began since.</summary>
+    private static string Since(string text, int start) => start > 0 && start <= text.Length ? text[start..] : text;
 
     private StandingInstructions.Abilities Abilities() =>
         settings().Actions.Enabled ? StandingInstructions.Abilities.Act : StandingInstructions.Abilities.SeeAndTalk;
@@ -485,6 +673,7 @@ internal sealed class ConversationController : IAsyncDisposable
 
     private void OnSpeechStarted(object? sender, EventArgs e)
     {
+        actions.Arbiter.SpeechStarted();
         latency.Cancel();
         ResetQuietTimer();
         if (live is null && voice.State == VoiceState.Listening && voiceWanted() && Provider == ProviderKind.GeminiLive)
@@ -496,6 +685,7 @@ internal sealed class ConversationController : IAsyncDisposable
 
     private void OnSpeechEnded(object? sender, EventArgs e)
     {
+        actions.Arbiter.SpeechEnded(clock.Elapsed);
         if (live is not { State: LiveSessionState.Live })
         {
             return;
@@ -525,14 +715,20 @@ internal sealed class ConversationController : IAsyncDisposable
             NoteReplyStarted();
         }
 
+        if (piece.Speaker == Speaker.User)
+        {
+            HandleSpokenControl();
+        }
+
         ResetQuietTimer();
         Publish(null);
     }
 
     private void OnInterrupted(object? sender, EventArgs e)
     {
+        // Your voice already paused any action (the local detector is quicker than the provider); the provider's own
+        // cancellations stop the calls it dropped, and "stop" said aloud ends the task.
         voice.InterruptPlayback();
-        StopActing("you talked over Saraj");
         lock (transcript)
         {
             transcript.EndTurn();
@@ -593,6 +789,7 @@ internal sealed class ConversationController : IAsyncDisposable
 
         quietTimer.Change(Timeout.Infinite, Timeout.Infinite);
         StopActing("the session ended");
+        StopHooks();
         latency.Cancel();
         ClearPreRoll();
         voice.InterruptPlayback();
@@ -686,7 +883,8 @@ internal sealed class ConversationController : IAsyncDisposable
             saraj = transcript.Last(Speaker.Saraj);
         }
 
-        Updated?.Invoke(this, new ConversationView(status ?? "", you, saraj, problem, needsSettings));
+        Updated?.Invoke(this, new ConversationView(
+            status ?? "", you, saraj, problem, needsSettings, actions.Reviews.Pending, actions.Arbiter.Paused, actions.Arbiter.InTask(clock.Elapsed)));
     }
 
     private static string? ReadKey(SecretKind kind)

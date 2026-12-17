@@ -2,7 +2,7 @@
 
 Saraj is a Windows 11 desktop agent you talk or type to. It watches your screen live and works your apps for you while you watch: clicking, typing, scrolling and switching windows. You can stop it at any moment.
 
-**Status: milestone 5 of 10 (actions).** Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen, by voice or typing over a live Gemini session or by typing to Claude turn by turn, and, once you switch it on, it acts in your apps: clicking, typing, opening apps and using their controls. Apps you choose are painted over before any frame leaves your PC, and talking over Saraj stops its voice and its actions at once. Review pauses and the Stop controls arrive in milestone 6. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
+**Status: milestone 6 of 10 (control and safety).** Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen, by voice or typing over a live Gemini session or by typing to Claude turn by turn, and, once you switch it on, acts in your apps: clicking, typing, opening apps and using their controls. Your mouse and keyboard always win, Stop or Esc twice ends a task, and Saraj asks before sending, posting, buying, paying or deleting. Apps you choose are painted over before any frame leaves your PC. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
 
 ## Requirements
 
@@ -56,13 +56,21 @@ Saraj logs how long each reply takes to start, from the end of your words (or fr
 
 Turn on **Settings → Actions → Let Saraj act on this PC** and save. Saraj can then do what you ask in your apps while you watch: click, double-click, drag, scroll, type, paste, press shortcuts, open apps from the Start menu, search Windows, switch virtual desktops and displays, and zoom with Ctrl+wheel. Where an app supports Windows UI Automation, Saraj can also list its buttons and fields and press or fill them directly, which is more reliable than clicking by position.
 
-**It's off by default in this version**, because review pauses before sending or deleting, and the Stop and Esc Esc controls, arrive in milestone 6. Until then, **closing the panel, talking over Saraj or locking Windows stops it at once** and releases any key it was holding.
+**You stay in control:**
+
+- **Your input wins.** Move the mouse, click or type while Saraj is acting and it pauses at once, letting go of anything it held. Press **Continue** in the panel (or Enter in its empty text box, or say "continue") to let it carry on. Settings → Actions can make it carry on by itself 3 seconds after you stop.
+- **Talking** pauses it too, and it carries on shortly after you finish, unless you said "stop".
+- **Stop** in the panel, **Esc twice** within a second, saying "stop", or the **launch shortcut** ends the task. Closing the panel or locking Windows ends the session.
+- **Review pauses:** before Saraj sends, posts, replies, buys, pays, deletes, empties, uninstalls, presses Enter in a chat box or a terminal, or opens a terminal, PowerShell or the registry editor, a card in the panel says what it wants to do and why. Nothing happens until you **Approve** (the button, Enter or "yes") or **Cancel** (the button, Esc or "no"). It waits as long as you need. With the snap option on (Settings → Voice), a snap approves.
+- **Deleting in bulk** is slowed and then stopped: after 3 deletes in a minute each one needs your approval, and after 10 in a session Saraj stops deleting.
+- **Kill switches** in the tray menu: **Saraj can see the screen** and **Saraj can act**.
+- **Second check** (optional, off by default, needs an Anthropic key): before a review card shows, a small Claude model compares the action with what you recently said or typed and adds a note to the card. If it doubts the action, the card needs a click or Enter. It never approves anything by itself.
 
 What Saraj won't do, whatever it's asked:
 
 - type, paste or fill a value into a **password field**
+- type text containing a **payment card, Aadhaar, US Social Security or PAN number** (checked with their check digits, so ordinary numbers aren't caught)
 - act in an app or window you **hid from Saraj** (Settings → Screen)
-- open **terminals, PowerShell, Command Prompt or the registry editor** (these will need your approval from milestone 6)
 
 Windows itself doesn't let normal apps control **apps running as administrator**, the UAC prompt or the lock screen. Saraj checks first and tells you when a step needs your hands.
 
@@ -100,7 +108,7 @@ While it's working, Saraj streams one display, at most one frame a second: the d
 
 ## Your data
 
-Screen frames, microphone audio and what you type go only to the provider you chose, over an encrypted connection, and only while a session is running. With Gemini Live that's from when you start voice or send a question until you close the panel, lock Windows or stay quiet for 3 minutes; with Claude, it's one screenshot and your text per question. They are never written to disk. API keys live in Windows Credential Manager, never in files. The logs record timings, token counts and errors, but no transcripts, typed text or keys.
+Screen frames, microphone audio and what you type go only to the provider you chose, over an encrypted connection, and only while a session is running. With Gemini Live that's from when you start voice or send a question until you close the panel, lock Windows or stay quiet for 3 minutes; with Claude, it's one screenshot and your text per question. They are never written to disk. API keys live in Windows Credential Manager, never in files. The logs record timings, token counts and errors, but no transcripts, typed text or keys. While a session can act, Saraj watches the mouse and keyboard with Windows hooks so your input can pause it: it notes only that you pressed something and whether it was Esc, and keeps nothing. With the optional second check on, your last few lines and the action's one-line summary go to Anthropic for each review.
 
 | What | Where |
 |---|---|
@@ -118,6 +126,7 @@ Saraj's own windows are hidden from screenshots and screen recordings, so the mo
 | `SARAJ_DEBUG_SAVE_FRAMES=<folder>` | The capture preview saves every frame it shows into this existing folder, for troubleshooting. The preview's title and the log warn while it's on. |
 | `SARAJ_DESKTOP_TESTS=1` | Runs the tests that need a real, unlocked desktop. They open test windows briefly, and the action tests move the pointer and type into their own test window (only while it's in front). The paste test runs only when your clipboard holds text or nothing, and puts it back. |
 | `SARAJ_AUDIO_TESTS=1` | Runs the speaker tests (they open the default speaker at zero volume, so nothing is heard) |
+| `SARAJ_PREVIEW_REVIEW_CARD=1` | Shows a sample review card and Stop bar when the panel opens, for UI checks. Its buttons do nothing. |
 | `SARAJ_MIC_TESTS=1` | Runs the microphone test (it listens for one second; nothing is kept) |
 
 `Saraj.exe --settings` opens the Settings window at launch, and `Saraj.exe --capture-preview` opens the capture preview.

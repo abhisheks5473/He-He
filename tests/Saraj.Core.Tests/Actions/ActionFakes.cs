@@ -1,6 +1,7 @@
 using Saraj.Core.Actions;
 using Saraj.Core.Capture;
 using Saraj.Core.Layout;
+using Saraj.Core.Safety;
 
 namespace Saraj.Core.Tests.Actions;
 
@@ -160,12 +161,20 @@ internal sealed class FakeDesktop(List<string> log) : IDesktopServices
 
 internal sealed class Rig
 {
-    public Rig(SpeedProfile? profile = null, BlockList? blocked = null)
+    public Rig(SpeedProfile? profile = null, BlockList? blocked = null, bool withReview = true)
     {
         Input = new FakeInput(Log);
         Desktop = new FakeDesktop(Log);
-        Executor = new ActionExecutor(Input, Desktop, Timing, () => profile ?? Instant, () => blocked ?? BlockList.Empty);
+        Executor = new ActionExecutor(Input, Desktop, Timing, () => profile ?? Instant, () => blocked ?? BlockList.Empty,
+            withReview ? Review : null, Deletes, () => Now);
     }
+
+    public FakeReview Review { get; } = new();
+
+    public DeleteLimiter Deletes { get; } = new();
+
+    /// <summary>The delete limiter's clock.</summary>
+    public TimeSpan Now { get; set; }
 
     /// <summary>A profile with one-step pointer moves, so event lists stay short.</summary>
     public static SpeedProfile Instant { get; } = SpeedProfile.Fast with { PointerSteps = 0 };
@@ -190,4 +199,18 @@ internal sealed class Rig
 
     public Task<ActionResult> Run(AgentAction action, CancellationToken cancellationToken = default) =>
         Executor.RunAsync(action, Grid, cancellationToken);
+}
+
+/// <summary>Answers review requests from a queue (yes when it's empty) and records what was asked.</summary>
+internal sealed class FakeReview : IReviewGate
+{
+    public List<ReviewRequest> Asked { get; } = [];
+
+    public Queue<bool> Answers { get; } = new();
+
+    public Task<bool> RequestAsync(ReviewRequest request, CancellationToken cancellationToken)
+    {
+        Asked.Add(request);
+        return Task.FromResult(Answers.Count == 0 || Answers.Dequeue());
+    }
 }

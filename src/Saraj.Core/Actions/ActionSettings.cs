@@ -22,12 +22,22 @@ public enum CoordinateSpace
 public sealed class ActionSettings
 {
     /// <summary>
-    /// Whether the model may act on the PC. Off by default in milestone 5, because review pauses and the stop
-    /// controls arrive in milestone 6.
+    /// Whether the model may act on the PC. Off until you turn it on in Settings → Actions.
     /// </summary>
     public bool Enabled { get; set; }
 
     public ActionSpeed Speed { get; set; } = ActionSpeed.Balanced;
+
+    /// <summary>Resume by itself after you've left the mouse and keyboard alone for a few seconds. Off: wait for Continue.</summary>
+    public bool AutoResume { get; set; }
+
+    /// <summary>Tier 2: before a review card shows, a small model checks the action against what you asked (needs an Anthropic key).</summary>
+    public bool SecondCheck { get; set; }
+
+    /// <summary>The model for the second check.</summary>
+    public string SecondCheckModel { get; set; } = DefaultSecondCheckModel;
+
+    public const string DefaultSecondCheckModel = "claude-haiku-5-5";
 
     /// <summary>The live provider's coordinate convention (the turn-based provider always uses screenshot pixels).</summary>
     public CoordinateSpace LiveCoordinates { get; set; } = CoordinateSpace.Grid1000;
@@ -39,6 +49,7 @@ public sealed class ActionSettings
             Speed = ActionSpeed.Balanced;
         }
 
+        SecondCheckModel = string.IsNullOrWhiteSpace(SecondCheckModel) ? DefaultSecondCheckModel : SecondCheckModel.Trim();
         if (!Enum.IsDefined(LiveCoordinates))
         {
             LiveCoordinates = CoordinateSpace.Grid1000;

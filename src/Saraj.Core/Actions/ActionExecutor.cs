@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Saraj.Core.Capture;
 using Saraj.Core.Logging;
+using Saraj.Core.Safety;
 
 namespace Saraj.Core.Actions;
 
@@ -32,14 +33,32 @@ public sealed class ActionExecutor : IDisposable
     private readonly List<ushort> heldKeys = [];
     private readonly List<MouseButton> heldButtons = [];
     private readonly Lock heldGate = new();
+    private readonly IReviewGate? review;
+    private readonly DeleteLimiter deletes;
+    private readonly Func<TimeSpan> clock;
 
-    public ActionExecutor(IInputSink input, IDesktopServices desktop, IActionTiming timing, Func<SpeedProfile> speed, Func<BlockList> blocked)
+    /// <param name="review">Asks you to approve reviewed actions; without one, reviewed actions are refused.</param>
+    /// <param name="deletes">Counts deletes across the session (a fresh one when null).</param>
+    /// <param name="clock">Time for the delete limiter (a running stopwatch when null).</param>
+    public ActionExecutor(
+        IInputSink input,
+        IDesktopServices desktop,
+        IActionTiming timing,
+        Func<SpeedProfile> speed,
+        Func<BlockList> blocked,
+        IReviewGate? review = null,
+        DeleteLimiter? deletes = null,
+        Func<TimeSpan>? clock = null)
     {
         this.input = input;
         this.desktop = desktop;
         this.timing = timing;
         this.speed = speed;
         this.blocked = blocked;
+        this.review = review;
+        this.deletes = deletes ?? new DeleteLimiter();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        this.clock = clock ?? (() => watch.Elapsed);
     }
 
     /// <summary>
@@ -61,7 +80,18 @@ public sealed class ActionExecutor : IDisposable
         try
         {
             Log.Info($"Action: {action.Describe()}.");
+            var (refusal, isDelete) = await ApproveAsync(action, cancellationToken).ConfigureAwait(false);
+            if (refusal is not null)
+            {
+                Log.Info($"Action not done: {refusal.Notice ?? "refused by a safety rule or the user"}.");
+                return refusal;
+            }
+
             var result = await RunCoreAsync(action, mapper, cancellationToken).ConfigureAwait(false);
+            if (result.Ok && isDelete)
+            {
+                deletes.Record(clock());
+            }
             if (!result.Ok)
             {
                 Log.Info($"Action not done: {(result.Notice ?? "see the model's result")}.");
@@ -124,6 +154,87 @@ public sealed class ActionExecutor : IDisposable
     {
         ReleaseAll();
         oneAtATime.Dispose();
+    }
+
+    /// <summary>
+    /// The safety step before any input: the target checks, then the rule table, the delete limiter and, for a
+    /// reviewed action, your answer. Returns a refusal, or null to go ahead (and whether it counts as a delete).
+    /// </summary>
+    private async Task<(ActionResult? Refusal, bool IsDelete)> ApproveAsync(AgentAction action, CancellationToken ct)
+    {
+        TargetInfo? target = action switch
+        {
+            ClickAction click => desktop.AtPoint(click.At ?? input.Cursor),
+            UiInvokeAction invoke => desktop.ElementTarget(invoke.ElementId),
+            KeyAction or TypeTextAction or PasteTextAction or HoldKeyAction => desktop.FocusForKeys(),
+            LaunchAppAction or WindowsSearchAction => TargetInfo.Nothing,
+            _ => null,
+        };
+        if (target is null)
+        {
+            return (null, false);
+        }
+
+        var typing = action is TypeTextAction or PasteTextAction or UiInvokeAction { Verb: UiVerb.SetValue };
+        if (target != TargetInfo.Nothing && TargetGuard.Check(target, blocked(), typing) is { } guarded)
+        {
+            return (guarded, false);
+        }
+
+        var verdict = SafetyRules.Judge(action, target);
+        if (verdict.IsDelete)
+        {
+            var limit = deletes.Next(clock());
+            if (limit == VerdictKind.Block)
+            {
+                return (ActionResult.Refused(
+                    $"Saraj has already deleted {deletes.Total} things this session, so further deletes are blocked until the session ends. Tell the user; they can carry on themselves.",
+                    "Saraj stopped deleting: it reached its limit for this session. Delete the rest yourself, or start a new session."), false);
+            }
+
+            if (limit == VerdictKind.Review && verdict.Kind == VerdictKind.Allow)
+            {
+                verdict = verdict with
+                {
+                    Kind = VerdictKind.Review,
+                    Rule = "repeated-delete",
+                    Reason = $"Saraj has deleted {DeleteLimiter.ReviewAfter} or more things in the last minute.",
+                    Summary = $"Delete again in {target.AppName}",
+                };
+            }
+        }
+
+        switch (verdict.Kind)
+        {
+            case VerdictKind.Block:
+                Log.Info($"Safety rule {verdict.Rule}: blocked.");
+                return (ActionResult.Refused(verdict.Reason, verdict.Reason.Replace("Saraj never types those; ask the user to enter it.", "Type it yourself.", StringComparison.Ordinal)), false);
+            case VerdictKind.Review:
+                var summary = verdict.Summary ?? action.Describe();
+                Log.Info($"Safety rule {verdict.Rule}: asking the user.");
+                if (!await AskAsync(new ReviewRequest(summary, verdict.Reason, verdict.Rule), ct).ConfigureAwait(false))
+                {
+                    return (ActionResult.Failed($"The user said no to: {summary}. Don't do it another way unless they ask."), false);
+                }
+
+                return (null, verdict.IsDelete);
+            default:
+                return (null, verdict.IsDelete);
+        }
+    }
+
+    /// <summary>Asks you through the review card. No card (or a stop) is a no.</summary>
+    private async Task<bool> AskAsync(ReviewRequest request, CancellationToken ct)
+    {
+        if (review is null)
+        {
+            Log.Info("An action needed approval, but there's no way to ask; refused.");
+            return false;
+        }
+
+        var approved = await review.RequestAsync(request, ct).ConfigureAwait(false);
+        Log.Info(approved ? "The user approved the action." : "The user declined the action.");
+        return approved;
     }
 
     private async Task<ActionResult> RunCoreAsync(AgentAction action, CoordinateMapper? mapper, CancellationToken ct)
@@ -450,11 +561,11 @@ public sealed class ActionExecutor : IDisposable
             return ActionResult.Failed($"No app named \"{launch.Name}\" in the Start menu.{similar} Try windows_search instead.");
         }
 
-        if (TargetGuard.IsSensitiveApp(match) || TargetGuard.IsSensitiveApp(launch.Name))
+        // The rules reviewed the name the model asked for; a harmless-sounding name can still match a system tool.
+        if (TargetGuard.IsSensitiveApp(match) && !TargetGuard.IsSensitiveApp(launch.Name)
+            && !await AskAsync(new ReviewRequest($"Open {match}", $"{match} can change the system.", "launch-system-tool"), ct).ConfigureAwait(false))
         {
-            return ActionResult.Refused(
-                $"{match} can change the system, so it needs the user's approval, which this version of Saraj can't ask for yet. Ask the user to open it.",
-                $"Saraj won't open {match} without your approval. Open it yourself if you want it.");
+            return ActionResult.Failed($"The user said no to opening {match}.");
         }
 
         await desktop.LaunchAsync(match, ct).ConfigureAwait(false);

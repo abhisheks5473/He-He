@@ -53,6 +53,15 @@ public sealed record TargetInfo(string? ProcessPath, string? WindowTitle, bool I
 {
     public static TargetInfo Nothing { get; } = new(null, null, false, false, false);
 
+    /// <summary>The name of the control under the point, or the focused one for keys ("Send", "Delete").</summary>
+    public string? ControlName { get; init; }
+
+    /// <summary>The control's role ("button", "edit", "list item").</summary>
+    public string? ControlRole { get; init; }
+
+    /// <summary>The program's file name, lower case ("outlook.exe"), or "".</summary>
+    public string ProcessName => string.IsNullOrEmpty(ProcessPath) ? "" : Path.GetFileName(ProcessPath).ToLowerInvariant();
+
     public string AppName => string.IsNullOrEmpty(ProcessPath) ? "that app" : Path.GetFileNameWithoutExtension(ProcessPath);
 }
 
@@ -138,12 +147,12 @@ public interface IDesktopServices
 }
 
 /// <summary>
-/// The checks every action passes before any input is sent (milestone 5). Milestone 6 adds the full rule table and
-/// review pauses on top.
+/// The hard checks every action passes before any input is sent: administrator apps, hidden apps, Saraj's own
+/// panel and password fields. <see cref="Safety.SafetyRules"/> adds the review and block rules on top.
 /// </summary>
 public static class TargetGuard
 {
-    /// <summary>Apps that need your approval before Saraj opens them; refused outright until review pauses arrive.</summary>
+    /// <summary>Apps that need your approval before Saraj opens them (the rules send these to a review).</summary>
     private static readonly string[] SensitiveApps =
     [
         "terminal", "windows terminal", "powershell", "windows powershell", "pwsh", "command prompt", "cmd",

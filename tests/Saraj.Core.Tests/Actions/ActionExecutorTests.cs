@@ -284,15 +284,32 @@ public class ActionExecutorTests
     [Theory]
     [InlineData("powershell")]
     [InlineData("Terminal")]
-    public async Task Terminals_are_not_opened_without_approval(string name)
+    public async Task Terminals_open_only_with_approval(string name)
     {
         var rig = new Rig();
+        rig.Review.Answers.Enqueue(false);
 
-        var result = await rig.Run(new LaunchAppAction(name));
+        var declined = await rig.Run(new LaunchAppAction(name));
+        var approved = await rig.Run(new LaunchAppAction(name));
+
+        Assert.False(declined.Ok);
+        Assert.Contains("said no", declined.Message, StringComparison.Ordinal);
+        Assert.True(approved.Ok);
+        Assert.Equal(2, rig.Review.Asked.Count);
+        Assert.Single(rig.Log, l => l.StartsWith("launch", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_harmless_name_that_matches_a_system_tool_is_reviewed_too()
+    {
+        var rig = new Rig();
+        rig.Desktop.Apps.Add("Registry Editor");
+        rig.Review.Answers.Enqueue(false);
+
+        var result = await rig.Run(new LaunchAppAction("registry"));
 
         Assert.False(result.Ok);
-        Assert.NotNull(result.Notice);
-        Assert.DoesNotContain(rig.Log, l => l.StartsWith("launch", StringComparison.Ordinal));
+        Assert.Equal("Open Registry Editor", Assert.Single(rig.Review.Asked).Summary);
     }
 
     [Fact]

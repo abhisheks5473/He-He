@@ -75,11 +75,19 @@
 
         <TextBlock Text="Actions" Style="{StaticResource Saraj.Heading}" />
         <TextBlock Margin="0,4,0,4" Style="{StaticResource Saraj.Body}"
-                   Text="When this is on, Saraj can click, type, scroll and open apps when you ask it to. It never types into password fields, won't act in apps you hid from it, and can't control apps running as administrator." />
-        <TextBlock Margin="0,0,0,6" Style="{StaticResource Saraj.Body}" Foreground="{StaticResource Saraj.SaffronBrush}"
-                   Text="Preview: review pauses before sending or deleting, and the Stop and Esc Esc controls, arrive in the next version. Until then, closing the panel, talking over Saraj or locking Windows stops it." />
+                   Text="When this is on, Saraj can click, type, scroll and open apps when you ask it to. It asks you first before sending, posting, buying, paying or deleting, and before using a terminal. It never types passwords or card and ID numbers, won't act in apps you hid from it, and can't control apps running as administrator." />
+        <TextBlock Margin="0,0,0,6" Style="{StaticResource Saraj.Body}"
+                   Text="Your mouse and keyboard always win: using them pauses Saraj at once. Stop, Esc twice, or the launch shortcut ends a task." />
         <CheckBox x:Name="ActionsBox" Style="{StaticResource Saraj.Check}" Margin="0,6,0,0"
                   Content="Let Saraj act on this PC" AutomationProperties.Name="Let Saraj act on this PC" />
+        <CheckBox x:Name="AutoResumeBox" Style="{StaticResource Saraj.Check}" Margin="0,8,0,0"
+                  AutomationProperties.Name="Carry on by itself after I stop using the mouse and keyboard">
+            <TextBlock TextWrapping="Wrap" Text="After I take over, carry on by itself once I've left the mouse and keyboard alone for 3 seconds" />
+        </CheckBox>
+        <CheckBox x:Name="SecondCheckBox" Style="{StaticResource Saraj.Check}" Margin="0,8,0,0"
+                  AutomationProperties.Name="Second check with a small Claude model before reviews">
+            <TextBlock TextWrapping="Wrap" Text="Second check: before asking me to approve something, have a small Claude model compare it with what I asked (uses my Anthropic key)" />
+        </CheckBox>
         <Grid Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />

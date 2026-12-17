@@ -61,6 +61,21 @@ internal sealed class AppController : IDisposable
         tray.SettingsRequested += (_, _) => ShowSettings();
         tray.FeedbackRequested += (_, _) => OpenFeedback();
         tray.QuitRequested += (_, _) => Application.Current.Shutdown();
+        tray.SetActionsAllowed(settings.Actions.Enabled);
+        tray.ScreenAllowedChanged += (_, allowed) => conversation.SetScreenAllowed(allowed);
+        tray.ActionsAllowedChanged += async (_, allowed) =>
+        {
+            var actions = settings.Actions;
+            await UpdateActionSettingsAsync(new ActionSettings
+            {
+                Enabled = allowed,
+                Speed = actions.Speed,
+                LiveCoordinates = actions.LiveCoordinates,
+                AutoResume = actions.AutoResume,
+                SecondCheck = actions.SecondCheck,
+                SecondCheckModel = actions.SecondCheckModel,
+            });
+        };
 
         hotkey = new GlobalHotkey();
         hotkey.Pressed += (_, _) => panel.Toggle();
@@ -102,7 +117,8 @@ internal sealed class AppController : IDisposable
         ArgumentNullException.ThrowIfNull(updated);
         settings.Actions = updated.Normalize();
         SaveSettings();
-        Log.Info($"Action settings saved: {(updated.Enabled ? "on" : "off")}, speed {updated.Speed}, live positions {updated.LiveCoordinates}.");
+        tray.SetActionsAllowed(updated.Enabled);
+        Log.Info($"Action settings saved: {(updated.Enabled ? "on" : "off")}, speed {updated.Speed}, live positions {updated.LiveCoordinates}, carry on by itself {(updated.AutoResume ? "on" : "off")}.");
 
         // Tools are set when a session starts, so start afresh.
         await conversation.RestartAsync();

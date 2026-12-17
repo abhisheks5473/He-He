@@ -12,6 +12,8 @@ internal sealed class TrayIcon : IDisposable
     private readonly NotifyIcon notifyIcon;
     private readonly ContextMenuStrip menu;
     private readonly ToolStripMenuItem openItem;
+    private readonly ToolStripMenuItem screenItem;
+    private readonly ToolStripMenuItem actItem;
     private readonly Icon icon;
     private readonly Font menuFont;
     private readonly Font boldFont;
@@ -35,6 +37,12 @@ internal sealed class TrayIcon : IDisposable
         openItem.Font = boldFont;
         AddItem("Settings…", () => SettingsRequested?.Invoke(this, EventArgs.Empty));
         AddItem("Send feedback", () => FeedbackRequested?.Invoke(this, EventArgs.Empty));
+        menu.Items.Add(new ToolStripSeparator());
+
+        // Kill switches: Windows has no screen or input permission for desktop apps, so Saraj has its own.
+        screenItem = AddItem("Saraj can see the screen", () => ScreenAllowedChanged?.Invoke(this, ToggleChecked(screenItem!)));
+        screenItem.Checked = true;
+        actItem = AddItem("Saraj can act", () => ActionsAllowedChanged?.Invoke(this, ToggleChecked(actItem!)));
         menu.Items.Add(new ToolStripSeparator());
         AddItem("Quit Saraj", () => QuitRequested?.Invoke(this, EventArgs.Empty));
 
@@ -62,6 +70,14 @@ internal sealed class TrayIcon : IDisposable
 
     public event EventHandler? QuitRequested;
 
+    /// <summary>The screen kill switch: false pauses all capture until it's turned back on.</summary>
+    public event EventHandler<bool>? ScreenAllowedChanged;
+
+    /// <summary>The input kill switch: the same as Settings → Actions → Let Saraj act.</summary>
+    public event EventHandler<bool>? ActionsAllowedChanged;
+
+    public void SetActionsAllowed(bool allowed) => actItem.Checked = allowed;
+
     public void SetHotkeyText(string? hotkey)
     {
         openItem.ShortcutKeyDisplayString = hotkey ?? string.Empty;
@@ -79,6 +95,12 @@ internal sealed class TrayIcon : IDisposable
         icon.Dispose();
         boldFont.Dispose();
         menuFont.Dispose();
+    }
+
+    private static bool ToggleChecked(ToolStripMenuItem item)
+    {
+        item.Checked = !item.Checked;
+        return item.Checked;
     }
 
     private ToolStripMenuItem AddItem(string text, Action onClick)

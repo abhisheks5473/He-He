@@ -3,6 +3,7 @@ using Saraj.Core.Actions;
 using Saraj.Core.Agent;
 using Saraj.Core.Capture;
 using Saraj.Core.Logging;
+using Saraj.Core.Safety;
 using Saraj.Core.Settings;
 using Saraj.Platform.Capture;
 using Saraj.Platform.Input;
@@ -11,8 +12,9 @@ namespace Saraj.App.Agent;
 
 /// <summary>
 /// Runs the model's tool calls on the PC, one at a time, for either provider. Keeps the geometry of the frame the
-/// model last saw for mapping positions, and can stop everything at once (panel closed, Windows locked, you talked
-/// over Saraj, the session ended), releasing any key or button it holds.
+/// model last saw for mapping positions. Every action passes the safety rules (with a review pause where they ask
+/// for one) and waits while you have the mouse or keyboard. Stop, Esc twice, the launch shortcut, closing the panel,
+/// locking Windows or the session ending stop everything at once and release any key or button Saraj holds.
 /// </summary>
 internal sealed class ActionRunner : IDisposable
 {
@@ -21,21 +23,43 @@ internal sealed class ActionRunner : IDisposable
     private readonly WindowsDesktop desktop;
     private readonly ActionExecutor executor;
     private readonly ConcurrentDictionary<string, CancellationTokenSource> running = new();
+    private readonly System.Diagnostics.Stopwatch clock;
+    private readonly DeleteLimiter deletes = new();
     private CancellationTokenSource stopAll = new();
+    private CancellationTokenSource pauseNow = new();
     private FrameGeometry? frame;
+    private string? stopReason;
 
-    public ActionRunner(Func<SarajSettings> settings, ScreenStreamer streamer)
+    /// <param name="secondCheck">The optional tier-2 check, or null when it's off or there's no Anthropic key.</param>
+    /// <param name="recentWords">What you said and typed lately, for the second check.</param>
+    public ActionRunner(Func<SarajSettings> settings, ScreenStreamer streamer, System.Diagnostics.Stopwatch clock, Func<ISecondCheck?> secondCheck, Func<string> recentWords)
     {
         this.settings = settings;
         this.streamer = streamer;
+        this.clock = clock;
         desktop = new WindowsDesktop(streamer);
+        Arbiter = new InputArbiter(() => settings().Actions.AutoResume ? AutoResumeAfter : null, () => clock.Elapsed);
+        Arbiter.Changed += OnPauseChanged;
+        Arbiter.StopRequested += (_, why) => StopAll(why);
         executor = new ActionExecutor(
             new SendInputSink(),
             desktop,
             RealActionTiming.Instance,
             () => SpeedProfile.For(settings().Actions.Speed),
-            () => BlockList.From(settings().Capture));
+            () => BlockList.From(settings().Capture),
+            new SecondCheckGate(Reviews, secondCheck, recentWords),
+            deletes,
+            () => clock.Elapsed);
     }
+
+    /// <summary>How long you must leave the mouse and keyboard alone before Saraj resumes by itself (when that's on).</summary>
+    public static readonly TimeSpan AutoResumeAfter = TimeSpan.FromSeconds(3);
+
+    /// <summary>Who has the mouse and keyboard: pauses on your input, resumes on Continue.</summary>
+    public InputArbiter Arbiter { get; }
+
+    /// <summary>The action waiting for your approval, if any.</summary>
+    public ReviewCoordinator Reviews { get; } = new();
 
     /// <summary>A short status line while acting ("Typing…"), or a refusal the user should see.</summary>
     public event EventHandler<(string Text, bool IsProblem)>? Activity;
@@ -118,18 +142,46 @@ internal sealed class ActionRunner : IDisposable
         }
     }
 
-    /// <summary>Stops whatever is running or queued and releases held keys and buttons.</summary>
+    /// <summary>Stops whatever is running, queued or waiting for review, and releases held keys and buttons.</summary>
     public void StopAll(string why)
     {
         // The old source isn't disposed: an action starting at this moment may still be reading its token.
         var old = Interlocked.Exchange(ref stopAll, new CancellationTokenSource());
-        if (!running.IsEmpty)
+        if (!running.IsEmpty || Arbiter.Paused != PauseReason.None)
         {
             Log.Info($"Actions stopped: {why}");
+            stopReason = why;
         }
 
         old.Cancel();
+        Reviews.Decline("by stopping");
         executor.ReleaseAll();
+        Arbiter.Continue(); // nothing is left to resume; the next task starts unpaused
+        Arbiter.TaskEnded();
+    }
+
+    /// <summary>A new session: the delete limiter starts afresh.</summary>
+    public void NewSession()
+    {
+        deletes.Reset();
+        Arbiter.TaskEnded();
+    }
+
+    private void OnPauseChanged(object? sender, PauseReason reason)
+    {
+        if (reason == PauseReason.None)
+        {
+            Activity?.Invoke(this, ("Continuing…", false));
+            return;
+        }
+
+        // Your input wins: stop the action in progress at once and let go of anything held.
+        Interlocked.Exchange(ref pauseNow, new CancellationTokenSource()).Cancel();
+        executor.ReleaseAll();
+        Log.Info($"Actions paused: {reason}.");
+        Activity?.Invoke(this, (reason == PauseReason.YourVoice
+            ? "Paused while you talk."
+            : "Paused: you took over. Press Continue (or Enter) when you want Saraj to carry on.", false));
     }
 
     public void Dispose()
@@ -159,8 +211,21 @@ internal sealed class ActionRunner : IDisposable
             return ActionResult.Failed(ex.Message);
         }
 
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(stopAll.Token);
+        var stop = stopAll.Token;
+        try
+        {
+            // While you have the mouse or keyboard, actions wait here.
+            await Arbiter.WaitUntilRunningAsync(stop).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return ActionResult.Failed($"Not done: the user stopped Saraj ({stopReason ?? "Stop"}).");
+        }
+
+        var pause = pauseNow.Token;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(stop, pause);
         running[call.Id] = cts;
+        using var acting = Arbiter.Acting();
         try
         {
             if (Status(action) is { } doing)
@@ -170,6 +235,15 @@ internal sealed class ActionRunner : IDisposable
 
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var result = await executor.RunAsync(action, mapper, cts.Token).ConfigureAwait(false);
+            if (!result.Ok && pause.IsCancellationRequested && !stop.IsCancellationRequested)
+            {
+                result = ActionResult.Failed("Paused part-way: the user took over the mouse or keyboard, so this step may be incomplete. Wait; Saraj carries on when they say so, and further actions wait until then.");
+            }
+            else if (!result.Ok && stop.IsCancellationRequested)
+            {
+                result = ActionResult.Failed($"Stopped by the user ({stopReason ?? "Stop"}). Don't continue the task unless they ask.");
+            }
+
             Log.Info($"Action {call.Name} took {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms ({(result.Ok ? "done" : "not done")}).");
             if (result.Notice is { } notice)
             {

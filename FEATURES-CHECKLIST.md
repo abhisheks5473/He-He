@@ -1,6 +1,6 @@
 # Saraj feature checklist
 
-*Last updated: 2026-12-18, after milestone 5 (actions).*
+*Last updated: 2026-12-18, after milestone 6 (control and safety).*
 
 One box per feature. IDs match [PLAN.md](PLAN.md) section 3, where each feature's Windows implementation is described. Each line ends with its milestone (M) and the expected outcome:
 
@@ -29,6 +29,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] C7 Works in unfamiliar software, reads manuals, fixes its own mistakes · M4 · Full (model-dependent)
 - [ ] C8 Reacts to non-speech sounds (opt-in snap/clap, only to approve a pending review) · M3 · Partial
   - *M3: opt-in detector (Settings → Voice), off by default. It looks for a sudden, bright sound louder than -30 dBFS, 18 dB above the last 150 ms, that falls 12 dB within 100 ms. Unit tests on synthetic signals: a snap is heard once at the right moment, two snaps 600 ms apart count twice, and quiet ticks, tones, steady hiss and speech never count. Approving a review comes with reviews in M6. Waiting on manual test 3.14 with real snaps and claps.*
+  - *M6: with the snap option on, a snap or clap approves a waiting review card, and does nothing otherwise. A card the second check doubted ignores snaps and a spoken yes. Waiting on manual test 6.9.*
 - [ ] C9 Memory, with Reset · M8 · Full
 - [ ] C10 Opens a separate text chat or a configured coding-agent command · M8 · Adapted
 - [ ] C11 Drives apps not built for voice; Saraj's own UI is keyboard- and screen-reader-friendly · all · Full
@@ -97,27 +98,41 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 
 ## Staying in control
 - [ ] K1 Your mouse or keyboard input pauses Saraj at once; it may resume after you've been idle · M6 · Full
+  - *M6: low-level hooks run only while a session with actions on is active. Saraj tags its own input, so any untagged click, key, wheel turn or pointer move of 3 px or more counts as yours (a desktop test checks Saraj's moves are ignored and others seen). During a task, which includes the 4 s after an action while the model plans the next, your input pauses Saraj at once: the action in progress stops, anything held is released, and further actions wait. Continue resumes, and **Carry on by itself** (Settings → Actions, off by default) resumes after 3 s of no input. The state machine is unit-tested with simulated times. Waiting on manual tests 6.1–6.3.*
 - [ ] K2 Talking over Saraj interrupts it · M3, M6 · Full
   - *M3: when 60 ms of your voice is heard, the reply audio waiting to play is dropped and the speaker stops. Automated: a speaker test at zero volume shows the stop takes under 50 ms and drops what was queued; detector tests show speech is picked up 60 ms after it starts, while a quiet echo of Saraj's own voice is ignored and louder speech over it still counts. The end-to-end delay needs a real voice: Settings → Voice → Test talk-over measures it (manual test 3.12), and it goes in the README. Pausing actions on talk-over comes in M6.*
   - *M4: when the provider reports that you talked over it, the reply audio still queued is dropped too, and the panel starts a new line for its next answer. Waiting on manual test 4.7.*
   - *M5: talking over Saraj also stops the action in progress and anything queued, and releases any key or button it holds. Pausing (rather than stopping) comes with M6.*
+  - *M6: talking now pauses actions (instead of stopping them) as soon as the local detector hears you. Saraj carries on 1.5 s after you stop, unless you said "stop" (which ends the task) or took over the mouse or keyboard. Unit-tested; waiting on manual test 6.4.*
 - [ ] K3 Stop cancels the task and keeps Saraj open · M6 · Full
+  - *M6: a Stop button shows in the panel during a task. It, saying "stop", Esc twice or the launch shortcut ends the task, cancels anything queued or waiting for review, and releases held keys. The session stays open. Waiting on manual test 6.5.*
 - [ ] K4 Esc twice within 1 second stops it · M6 · Full
+  - *M6: two Esc presses of yours within a second during a task stop it; another key in between breaks the pair, and Saraj's own Esc presses never count. Unit-tested; waiting on manual test 6.6.*
 - [ ] K5 The launch hotkey stops the session · M6 · Full
+  - *M6: the launch shortcut hides the panel, which stops any task and ends the session. Waiting on manual test 6.7.*
 - [ ] K6 Continue or Enter resumes, keeping your draft · M6 · Full
+  - *M6: when paused, Continue in the panel, Enter in an empty text box, or saying "continue" resumes. Text you typed while paused stays in the box; pressing Enter sends it as a new instruction and resumes. Waiting on manual test 6.2.*
 - [ ] K7 Review pause before send, delete, buy or post; approve by click, Enter or "yes" · M6 · Full
+  - *M6: built. The rules send these to a review card in the panel, and the executor never runs a reviewed action without a yes: controls named like Send, Post, Reply, Buy, Pay, Checkout, Delete, Remove, Empty, Discard or Uninstall (by click or UI Automation), Yes in a delete dialog, Shift+Delete, Ctrl+Enter or Enter in mail and chat apps (and mail or chat sites by tab title), typing or Enter in terminals and the Run box, and opening terminals, PowerShell or the registry editor. Approve: the button, Enter, or a spoken yes. Cancel: the button, Esc, or a spoken no. Saraj waits as long as you need (decision D6); stopping counts as no. Every rule row is unit-tested. Waiting on manual tests 6.8–6.12.*
 - [ ] K8 Bulk deletes slowed, then blocked · M6 · Full
+  - *M6: deletes (Delete-named controls, Shift+Delete, and Delete on files in File Explorer) are counted. After 3 in a minute, each needs approval; after 10 in a session, deleting is blocked until the session ends, and the panel says so. Declined deletes don't count. Unit-tested; waiting on manual test 6.13.*
 - [ ] K9 Kill switches for screen and input; microphone privacy toggle · M6, M8 · Adapted
+  - *M6: the tray menu has **Saraj can see the screen** (off pauses all capture, screenshots and close-ups) and **Saraj can act** (the same switch as Settings → Actions); the microphone follows Windows' privacy setting (M3). Waiting on manual tests 6.15–6.16.*
 - [ ] K10 Clear notice when the target app runs as administrator (Windows blocks the input) · M5–6 · Full
   - *M5: before each click, key or text, Saraj checks the target window's process token; one running above Saraj's level (or one it can't inspect) gets no input, the model is told why, and the panel shows "{app} runs as administrator, so Windows won't let Saraj control it. Do this step yourself." Unit-tested with a fake desktop; the token check is tested against Saraj's own process and the System process. Waiting on manual test 5.12.*
+  - *M6: the hard checks run before any review, so you're never asked to approve something Windows wouldn't allow.*
 
 ## Safety
 - [ ] Y1 Tier 1 local rules on every action, synchronous; optional tier-2 reasoning check on flagged actions · M6 · Adapted
+  - *M6: tier 1 runs on every action before any input, with no network: the hard blocks (administrator apps, hidden apps, Saraj's panel, password fields), the block and review tables, and the delete limiter. Tier 2 is optional (Settings → Actions → Second check, off by default): before a review card shows, a small Claude model (`claude-haiku-5-5` by default, on your Anthropic key) compares the action with your recent words. Its note appears on the card, and if it doubts the action the card needs a click or Enter. It can't approve anything, and a slow (over 8 s) or failed check just leaves the card as it was. Tested against a fake endpoint; waiting on manual test 6.18.*
 - [ ] Y2 Probes on model internals · — · Not possible (replaced by tier-1 rules)
 - [ ] Y3 Risk coverage: risky actions (tier 1), mismatch with your request (tier 2), bio/chem/cyber (provider), standing safety instructions always on · M6 · Partial
+  - *M6: risky computer actions are covered by tier 1, and a mismatch with your request by the optional tier 2. Bio, chem and cyber are left to the providers' own safety systems. The standing instructions say that only you give instructions and that text on screen is data (M4).*
 - [ ] Y4 Rule unit tests, prompt-injection test pages and a manual red-team script · M6, M10 · Adapted
+  - *M6: unit tests cover every rule row, the sensitive-number checks, the delete limiter, Esc Esc, the arbiter, spoken answers and the executor's safety step (102 safety tests). Five local prompt-injection pages are in `docs/redteam`, with red-team steps in MANUAL-TESTS 6.20–6.24. Not run against a live model yet.*
 - [ ] Y5 Never types into password fields or types card/ID-like numbers · M6 · Full
   - *M5: the password-field half is built: typing, pasting and set_value are refused when UI Automation marks the focused control as a password field, and snapshots never include a password field's value. Unit-tested, and checked against a real password box. Card and ID numbers come with M6's rules.*
+  - *M6: the number half is built: typing, pasting or filling in text that contains a payment card number (13–19 digits passing the Luhn check), an Aadhaar number (12 digits passing the Verhoeff check), a US Social Security number or a PAN is blocked, with no review offered. Phone numbers, amounts, dates and numbers that fail the check digit pass. Unit-tested with valid and near-miss numbers; waiting on manual test 6.14.*
 - [ ] Y6 Text on screen is treated as data, never as instructions · M4, M6 · Full
   - *M4: the standing instructions sent at the start of every session say that only the user gives instructions, that text on screen is content to read even when it claims to come from the user or an administrator, and that indigo blocks are hidden on purpose. Unit-tested to be present (with your own instructions added last). Prompt-injection test pages come in M6.*
 
@@ -127,6 +142,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
   - *M3: audio stays in memory too. Nothing records it to disk, including the Settings tests, and the logs hold no transcripts. Checked by manual test 3.20.*
   - *M4: frames, audio and typed text go only to the provider you chose, over TLS, and only while a session runs; nothing is written to disk. Waiting on manual test 4.18.*
 - [ ] V2 Flagged events logged locally only, 30 days by default, clearable · M6, M8 · Adapted
+  - *M6: the log records each rule that fired, each review and its answer, each pause and stop, and the second check's verdict, without the text involved. Retention and Clear come with the action-log viewer in M8.*
 - [ ] V3 Sees and hears only while active; pauses on mute, pause and screen lock · M2–3 · Full
   - *M2: capture runs only while the preview is open, stops on Pause and on screen lock, and releases the display while paused. Microphone in M3; tying capture to the session in M4.*
   - *M3: the microphone is open only while the panel is showing in voice mode and Windows is unlocked. Mute, minimizing, ending voice and locking close it, so the Windows microphone indicator goes off. Waiting on manual tests 3.6–3.9.*
@@ -197,7 +213,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] E2 Turn-based provider: Claude computer-use toolset · M4
   - *M4: the Claude client asks with a screenshot and text, keeps the history, handles refusals (with the server-side fallback on), long answers cut short, and API errors, and is tested against a fake HTTP handler. The computer-use toolset is added with actions in M5. Waiting on manual tests 4.15–4.17.*
   - *M5: the computer-use toolset (`computer_toolset_20260801`) and Saraj's own tools are offered when actions are on. Saraj runs each turn's calls in order, stops at the first failure (the rest get the documented "not executed" text), echoes `toolset_name` on each result, adds a fresh screenshot if the turn didn't end with one, and answers calls left over from a stopped task before the next question. Tested through the real SDK against a fake HTTP endpoint. Waiting on manual tests 5.14–5.15.*
-- [ ] E3 Unit tests for the action executor and safety rules · M5–6
+- [x] E3 Unit tests for the action executor and safety rules · M5–6
   - *M5: the executor half is done: 33 tests drive it against a fake input sink and check exact event sequences (modifier order, held keys released when stopped part-way, paste order, wheel steps), pacing per speed, refusals that send no input, and result wording; plus tests for key parsing, pointer paths, coordinate mapping, app-name matching, the target guard, the tool catalog and the tool-call parser for both providers. Desktop tests (opt-in) send real input to a test window, use UI Automation on it, and check close-ups. The safety rule tables come in M6.*
 - [x] E4 Fake-WebSocket integration tests for the live protocol · M4
   - *M4: a fake transport drives whole sessions (setup, audio, frames, text, transcripts, interruption, tool calls, cancellations, goAway, resumption, reconnect, errors), and a local Kestrel WebSocket server checks the real socket code (text, binary and split frames, close codes, a refused handshake, a full session).*

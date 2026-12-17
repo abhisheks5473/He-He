@@ -395,6 +395,8 @@ The rules are data-driven tables with unit tests for each row. The model can't s
 
 **Input arbitration:** a small state machine (Running → Paused-by-user → Resuming → Running, plus Stopped) driven by the hooks, the voice detector, Stop, Esc Esc and the hotkey. All of it is unit-tested with simulated events.
 
+*M6, as built:* tier 1 is `SafetyRules` (review and block tables), `TargetGuard` (hard blocks), `SensitiveData` (card numbers by Luhn, Aadhaar by Verhoeff, US SSN and PAN by pattern) and `DeleteLimiter`, all checked in the executor before any input. A review is answered from the panel card (button, Enter, Esc), from your transcript ("yes" or "no", only words said after the card appeared; any "no" wins) or by a snap. Tier 2 can only add a note and require a click: it never skips a review, and it uses `claude-haiku-5-5` by default (a setting). The arbiter treats the 4 s after an action as part of the task, so input between steps also pauses it. A pause stops the action in progress and releases held input, rather than freezing it mid-way. The hooks run only while a session with actions on is active, and keep only "a key was pressed" and "it was Esc". Prompt-injection test pages are in `docs/redteam`.
+
 ---
 
 ## 7. Privacy and local data

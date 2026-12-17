@@ -46,6 +46,14 @@ public partial class PanelWindow : Window
         InitializeComponent();
 
         conversation.Updated += (_, view) => Dispatcher.BeginInvoke(() => ShowConversation(view));
+        if (Saraj.Core.DevFlags.PreviewReviewCard)
+        {
+            Log.Warn($"{Saraj.Core.DevFlags.PreviewReviewVariable}=1: showing a sample review card.");
+            Loaded += (_, _) => ShowConversation(new ConversationView(
+                "Waiting for your approval.", "Reply to Sam that I'll be there at six", null,
+                Review: new Saraj.Core.Safety.ReviewRequest("Click \"Send\" in outlook (\"Re: Plans for Friday\")", "This sends, posts, buys or pays.", "commit-control"),
+                Acting: true));
+        }
 
         voice.Level += (_, frame) => Wave.Push(frame);
         voice.StateChanged += (_, _) => Dispatcher.BeginInvoke(ShowVoiceState);
@@ -162,6 +170,30 @@ public partial class PanelWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // A waiting review takes Enter and Esc first.
+        if (conversation.ReviewPending && Keyboard.Modifiers == ModifierKeys.None && e.Key is Key.Enter or Key.Escape)
+        {
+            if (e.Key == Key.Enter)
+            {
+                conversation.ApproveReview("with Enter");
+            }
+            else
+            {
+                conversation.DeclineReview("with Esc");
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        // Paused after you took over: Enter in an empty box carries on (a typed message is sent and carries on too).
+        if (conversation.IsPaused && e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None && string.IsNullOrWhiteSpace(Input.Text))
+        {
+            conversation.ContinueActions();
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control)
         {
             ToggleInputMode();
@@ -176,7 +208,49 @@ public partial class PanelWindow : Window
             var text = Input.Text;
             Input.Clear();
             Send(text);
+            if (conversation.IsPaused)
+            {
+                conversation.ContinueActions();
+            }
+
             e.Handled = true;
+        }
+    }
+
+    private void OnStopClick(object sender, RoutedEventArgs e) => conversation.StopActions("you pressed Stop");
+
+    private void OnContinueClick(object sender, RoutedEventArgs e) => conversation.ContinueActions();
+
+    private void OnApproveClick(object sender, RoutedEventArgs e) => conversation.ApproveReview("with the Approve button");
+
+    private void OnDeclineClick(object sender, RoutedEventArgs e) => conversation.DeclineReview("with the Cancel button");
+
+    /// <summary>Stop while Saraj acts, Continue after you took over, and the review card while one waits.</summary>
+    private void ShowActing(ConversationView view)
+    {
+        var paused = view.Paused != Saraj.Core.Safety.PauseReason.None;
+        ActionBar.Visibility = view.Acting || paused || view.Review is not null ? Visibility.Visible : Visibility.Collapsed;
+        ContinueButton.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
+        if (view.Review is { } review)
+        {
+            var wasHidden = ReviewCard.Visibility != Visibility.Visible || ReviewSummary.Text != review.Summary;
+            ReviewSummary.Text = review.Summary;
+            ReviewReason.Text = review.Reason;
+            ReviewCheck.Text = review.Check ?? "";
+            ReviewCheck.Visibility = review.Check is null ? Visibility.Collapsed : Visibility.Visible;
+            ReviewHint.Text = review.NeedsClick ? "Approve needs a click or Enter here. You can say no." : "You can also say yes or no.";
+            ReviewCard.Visibility = Visibility.Visible;
+            if (wasHidden)
+            {
+                // Bring the card forward so Enter and Esc reach it. Windows may keep focus where it is; the buttons
+                // and "yes" or "no" work either way.
+                Activate();
+                ApproveButton.Focus();
+            }
+        }
+        else
+        {
+            ReviewCard.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -340,6 +414,7 @@ public partial class PanelWindow : Window
     /// <summary>The connection status, then the last thing you said and Saraj's reply.</summary>
     private void ShowConversation(ConversationView view)
     {
+        ShowActing(view);
         if (view.NeedsSettings)
         {
             ShowStatus(view.Status, "Open Settings", onLink: openSettings);

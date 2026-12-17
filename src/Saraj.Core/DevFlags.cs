@@ -24,4 +24,13 @@ public static class DevFlags
         Environment.GetEnvironmentVariable(SaveFramesVariable) is { Length: > 0 } folder && Directory.Exists(folder)
             ? folder
             : null;
+
+    public const string PreviewReviewVariable = "SARAJ_PREVIEW_REVIEW_CARD";
+
+    /// <summary>
+    /// SARAJ_PREVIEW_REVIEW_CARD=1 shows a sample review card (and the Stop bar) when the panel opens, for UI checks
+    /// and screenshots. Its buttons do nothing: no action is waiting.
+    /// </summary>
+    public static bool PreviewReviewCard =>
+        Environment.GetEnvironmentVariable(PreviewReviewVariable) == "1";
 }
