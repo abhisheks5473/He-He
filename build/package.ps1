@@ -5,9 +5,9 @@
 
 .DESCRIPTION
     Publishes each app for win-x64 with the .NET runtime inside one exe (WPF's few native libraries stay beside
-    it), adds the README and the third-party notices, zips each folder, and writes a SHA-256 file next to each
-    zip. Output goes to artifacts\ (ignored by git). Nothing is signed, so Windows SmartScreen may warn the first
-    time it runs.
+    it), adds the README and the third-party notices, zips each folder, and writes each zip's SHA-256 to a text file
+    beside it (NAME-sha256.txt, so it reads clearly when Windows hides file extensions). Output goes to artifacts\
+    (ignored by git). Nothing is signed, so Windows SmartScreen may warn the first time it runs.
 
     The exe isn't compressed: compression would halve the unpacked folder but double the memory Saraj uses while
     it runs (measured: about 330 MB against 170 MB), and the zip is about the same size either way.
@@ -34,7 +34,8 @@ function Publish-Zip([string]$app, [string]$project) {
     $name = "$app-$version-$Runtime"
     $out = Join-Path $artifacts $name
     $zip = "$out.zip"
-    foreach ($old in $out, $zip, "$zip.sha256") {
+    $sums = Join-Path $artifacts "$name-sha256.txt"
+    foreach ($old in $out, $zip, $sums) {
         if (Test-Path $old) { Remove-Item -Recurse -Force $old }
     }
 
@@ -46,7 +47,7 @@ function Publish-Zip([string]$app, [string]$project) {
     Copy-Item (Join-Path $root 'THIRD-PARTY-NOTICES.md') $out
     Compress-Archive -Path (Join-Path $out '*') -DestinationPath $zip -CompressionLevel Optimal
     $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    Set-Content -Path "$zip.sha256" -Value "$hash  $name.zip" -Encoding ascii
+    Set-Content -Path $sums -Value "$hash  $name.zip" -Encoding ascii
 
     $size = (Get-Item $zip).Length / 1MB
     $unpacked = (Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB

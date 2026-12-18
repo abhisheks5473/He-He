@@ -4,7 +4,7 @@ Saraj is a Windows 11 desktop agent you talk or type to. It watches your screen 
 
 **Status: version 0.1.0, all ten milestones built.** Everything is unit-tested and checked on screen without an API key; the end-to-end checks that need your key are still to run ([docs/MANUAL-TESTS.md](docs/MANUAL-TESTS.md)), and no latency has been measured yet (see [Measured latency](#measured-latency)). Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen, by voice or typing over a live Gemini session or by typing to Claude turn by turn, and, once you switch it on, acts in your apps: clicking, typing, opening apps and using their controls. Your mouse and keyboard always win, Stop or Esc twice ends a task, and Saraj asks before sending, posting, buying, paying or deleting. It points, draws notes, panels and diagrams on your screen, and has a teach mode where you do the clicking. It remembers what you ask it to, follows your own standing instructions, and can open a text chat or hand coding tasks to your coding agent. It shows what each session costs and keeps to the daily and weekly budgets you set. Apps you choose are painted over before any frame leaves your PC. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
 
-**New here?** Follow [Install, step by step](#install-step-by-step): eight short steps from download to your first question, and two optional ones after that.
+**New here?** Follow [Install, step by step](#install-step-by-step): seven short steps from download to your first question, and two optional ones after that.
 
 ## Requirements
 
@@ -25,17 +25,12 @@ No technical knowledge needed. It takes about 10 minutes, most of it getting an 
 2. Open this repository's page and click the **Actions** tab at the top.
 3. On the left, click **build**.
 4. In the list, click the top run that has a **green tick** and **main** next to it.
-5. Scroll down to **Artifacts** and click **saraj-win-x64**. A file called `saraj-win-x64.zip` downloads (about 135 MB).
+5. Scroll down to **Artifacts** and click **saraj-win-x64** (about 72 MB). It downloads to your **Downloads** folder.
+   - **Don't** pick **saraj-bench-win-x64**: that's a speed-test tool, not Saraj.
 
 > **No Artifacts section, or it says "expired"?** Downloads are kept for 14 days. To make a fresh one (you need to own the repository or have write access to it): on the **build** page, click **Run workflow** (on the right), leave **Branch: main**, and click the green **Run workflow** button. Wait about 10 minutes until the new run shows a green tick, then do steps 4 and 5 again.
 
-### Step 2: Unzip the download
-
-1. Open your **Downloads** folder (press **Win+E**, then click **Downloads** on the left).
-2. Right-click `saraj-win-x64.zip` and choose **Extract All…**, then click **Extract**.
-3. A folder opens with a few files in it. The one you need is `Saraj-0.1.0-win-x64.zip`. (The `Saraj.Bench` zip is only for measuring speed; you can ignore it.)
-
-### Step 3: Make a home for Saraj
+### Step 2: Make a home for Saraj
 
 Saraj should live in a folder you'll keep, not in Downloads.
 
@@ -44,25 +39,18 @@ Saraj should live in a folder you'll keep, not in Downloads.
    - If Windows says it can't find it, type `%LOCALAPPDATA%` instead, press **Enter**, then right-click an empty space and choose **New → Folder**, and name it `Programs`. Open it.
 3. Right-click an empty space and choose **New → Folder**. Name it `Saraj`.
 
-### Step 4: Put Saraj in its home
+### Step 3: Unzip Saraj into its home
 
-1. Go back to the folder from Step 2.
-2. Right-click `Saraj-0.1.0-win-x64.zip` and choose **Extract All…**
-3. Click **Browse…**, find the `Saraj` folder you made in Step 3 (`Local` → `Programs` → `Saraj`), select it and click **Select Folder**.
-4. Click **Extract**. The `Saraj` folder now holds `Saraj.exe` and a few other files. Leave them all together.
+1. Open your **Downloads** folder (press **Win+E**, then click **Downloads** on the left).
+2. Right-click **saraj-win-x64** (its **Type** says **Compressed (zipped) Folder**) and choose **Extract All…**
+3. Click **Browse…**, find the `Saraj` folder you made in Step 2 (`Local` → `Programs` → `Saraj`), select it and click **Select Folder**.
+4. Click **Extract**.
+5. **Check:** the `Saraj` folder should now show a file called **Saraj** whose **Type** is **Application**, about **181 MB**, plus a few smaller files (D3DCompiler…, PenImc…, README and so on). Leave them all together.
+   - If you see **Saraj.Bench** instead of **Saraj**, you unzipped the speed-test tool. Click inside the `Saraj` folder, press **Ctrl+A** then **Delete**, and do this step again with **saraj-win-x64**.
 
-<details>
-<summary>Optional: check the download wasn't changed on the way</summary>
+### Step 4: Start Saraj
 
-1. In the Step 2 folder, open `Saraj-0.1.0-win-x64.zip.sha256` with Notepad. It holds a long code.
-2. Click the address bar of that folder, type `powershell` and press **Enter**.
-3. Type `Get-FileHash Saraj-0.1.0-win-x64.zip` and press **Enter**.
-4. The **Hash** it shows should match the code in Notepad (capital letters don't matter). If it doesn't, delete the files and download again.
-</details>
-
-### Step 5: Start Saraj
-
-1. In the `Saraj` folder, double-click `Saraj.exe`.
+1. In the `Saraj` folder, double-click **Saraj** (the Application with the saffron hexagon icon).
 2. If a blue box says **"Windows protected your PC"**, click **More info**, then **Run anyway**. Windows shows this because Saraj isn't signed with a paid certificate. You'll only see it the first time.
    - If Windows says **Smart App Control** blocked it, Windows won't run apps that aren't signed while that feature is on, and it has no exception for one app. That's a current limit of Saraj (see [Known limitations](#known-limitations)).
 3. Three things happen:
@@ -72,7 +60,7 @@ Saraj should live in a folder you'll keep, not in Downloads.
 
 Saraj is now running, but it can't think yet: it needs an API key.
 
-### Step 6: Get an API key
+### Step 5: Get an API key
 
 An API key is like a password that lets Saraj use an AI service in your name. You pay that service for what you use (see [Usage and budgets](#usage-and-budgets)). Pick one:
 
@@ -88,7 +76,7 @@ An API key is like a password that lets Saraj use an AI service in your name. Yo
 
 Treat the key like a password: don't paste it into chats, emails or documents.
 
-### Step 7: Give Saraj the key
+### Step 6: Give Saraj the key
 
 1. **Right-click** the saffron hexagon near the clock and choose **Settings…**
 2. At the top, under **Connection**, open the **Provider** list and choose **Gemini Live** or **Claude**, to match your key. Click **Save connection settings**.
@@ -96,7 +84,7 @@ Treat the key like a password: don't paste it into chats, emails or documents.
 4. Click **Save key**. The box empties: that means the key is saved, safely, in Windows Credential Manager.
 5. Click **Test connection**. A line below says whether it worked. If it says the key was refused, copy the key again (all of it) and repeat steps 3–5.
 
-### Step 8: Say hello
+### Step 7: Say hello
 
 1. Press **Win+Alt+Space** (hold the Windows key and Alt, then tap Space). Saraj's panel opens at the top of the screen.
 2. Type `What's on my screen?` and press **Enter**. Saraj looks at your screen and answers.
@@ -105,7 +93,7 @@ Treat the key like a password: don't paste it into chats, emails or documents.
 
 That's it: Saraj is installed and working.
 
-### Step 9 (optional): Let Saraj use your apps
+### Step 8 (optional): Let Saraj use your apps
 
 Saraj only talks and points until you allow more.
 
@@ -113,7 +101,7 @@ Saraj only talks and points until you allow more.
 2. Tick **Let Saraj act on this PC** and click **Save action settings**.
 3. Now ask it to do things, such as "open Notepad and type a shopping list". You stay in charge: move the mouse or type and it pauses; press **Esc** twice to stop it; and it asks you before sending, buying, paying or deleting anything.
 
-### Step 10 (optional): Make it easy to start
+### Step 9 (optional): Make it easy to start
 
 In **Settings… → Launch shortcut**, under **Windows**:
 
@@ -128,6 +116,7 @@ You might also set a **daily budget** in **Settings… → Usage** so you never 
 
 | What you see | What to do |
 |---|---|
+| The `Saraj` folder has **Saraj.Bench** but no **Saraj** | You unzipped the speed-test tool. Empty the `Saraj` folder (Ctrl+A, Delete) and unzip **saraj-win-x64** into it (Step 3). Older downloads held two zips inside: there, unzip the one named **Saraj-0.1.0-win-x64** whose Type is **Compressed (zipped) Folder**, not the **Saraj.Bench** one. |
 | No hexagon near the clock | Click the **^** arrow by the clock. If it isn't there either, double-click `Saraj.exe` again. |
 | A message says Win+Alt+Space "is already used by Windows or another app" | Another app has that shortcut. Open Saraj from the hexagon instead, then in **Settings… → Launch shortcut**, pick another one and click **Use this shortcut**. |
 | Test connection says the key was refused | Copy the whole key again and save it. Check the key is still active and, for paid use, that billing is set up on the provider's site. |
@@ -352,13 +341,13 @@ dotnet test --solution Saraj.slnx
 dotnet run --project src/Saraj.App
 ```
 
-To make the self-contained zips (Saraj and Saraj.Bench, each with a SHA-256 file) in `artifacts\`:
+To make the self-contained zips (Saraj and Saraj.Bench) in `artifacts\`, each with its SHA-256 in a `-sha256.txt` file beside it:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build\package.ps1
 ```
 
-CI builds, tests and packages every push, and keeps the zips from `main` and from manual runs.
+CI builds, tests and packages every push. From `main` and from manual runs it keeps two downloads for 14 days, **saraj-win-x64** and **saraj-bench-win-x64**, each holding the app's folder ready to use.
 
 ## Tests
 

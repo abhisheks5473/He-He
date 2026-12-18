@@ -32,14 +32,23 @@ jobs:
         shell: pwsh
         run: ./build/package.ps1
 
-      # The zips are kept from main and from manual runs only, so every milestone push doesn't store 130 MB.
-      - name: Upload the zips
+      # Kept from main and from manual runs only, so every milestone push doesn't store 130 MB.
+      # Each download holds the app's folder itself, so it's unzipped only once, and Saraj and the bench are separate
+      # downloads, so nobody unzips the wrong one.
+      - name: Upload Saraj
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: saraj-win-x64
-          path: |
-            artifacts/*.zip
-            artifacts/*.sha256
+          path: artifacts/Saraj-*-win-x64/
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload Saraj.Bench
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: saraj-bench-win-x64
+          path: artifacts/Saraj.Bench-*-win-x64/
           retention-days: 14
           if-no-files-found: error

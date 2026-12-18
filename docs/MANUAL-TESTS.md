@@ -233,7 +233,7 @@ Best on a PC (or a fresh Windows user account) that has never run Saraj. None of
 
 | # | Steps | Expected |
 |---|---|---|
-| 10.1 | Check the zip: `Get-FileHash Saraj-0.1.0-win-x64.zip` and compare with the `.sha256` file. Unzip it to `%LOCALAPPDATA%\Programs\Saraj` and run `Saraj.exe`. | The hashes match. SmartScreen may warn (More info → Run anyway). The saffron hexagon appears in the tray, a notice names the shortcut, and the demo opens. Explorer and the taskbar show the hexagon icon. |
+| 10.1 | Follow the README's **Install, step by step**, Steps 1–4, exactly as written (download **saraj-win-x64** from the Actions run, unzip it once into `%LOCALAPPDATA%\Programs\Saraj`, run **Saraj**). For a zip made with `build\package.ps1`, also check `Get-FileHash` against its `-sha256.txt` file. | Each step matches what you see; the folder holds **Saraj** (Application, about 181 MB); hashes match. SmartScreen may warn (More info → Run anyway). The saffron hexagon appears in the tray, a notice names the shortcut, and the demo opens. Explorer and the taskbar show the hexagon icon. |
 | 10.2 | Settings → Launch shortcut → tick **Show Saraj in the Start menu**. Open Start and search "Saraj". | Saraj is listed with its icon and starts from there. Untick: it's gone. |
 | 10.3 | Tick **Start Saraj when I sign in**, sign out and back in. | Saraj starts in the tray without opening anything. Untick it afterwards if you don't want it. |
 | 10.4 | With both ticked, quit Saraj, move its folder elsewhere, run it from the new place, then try the Start menu entry. | The Start menu entry and the sign-in entry now open the moved copy (the log says so). |

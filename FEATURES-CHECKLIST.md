@@ -264,6 +264,6 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [x] E6 README: setup, permissions, adding an API key, hotkeys, known limitations, measured latency · M10
   - *M10: the README covers requirements, install and uninstall, permissions, keys, shortcuts, usage and budgets, known limitations and latency. The latency tables say plainly that nothing has been measured with a key yet; they fill in from manual tests 4.x and 9.9.*
 - [ ] E7 Self-contained build (zip); installer if approved · M10
-  - *M10: `build\package.ps1` makes `Saraj-0.1.0-win-x64.zip` (72 MB; one exe plus WPF's native libraries, README and third-party notices) and a separate Saraj.Bench zip, each with a SHA-256 file. CI packages every push and keeps the zips from `main` and manual runs. Unpacked and started on this PC. An installer waits for your decision.*
+  - *M10: `build\package.ps1` makes `Saraj-0.1.0-win-x64.zip` (72 MB; one exe plus WPF's native libraries, README and third-party notices) and a separate Saraj.Bench zip, each with a `-sha256.txt` file. CI packages every push; from `main` and manual runs it keeps two downloads, **saraj-win-x64** and **saraj-bench-win-x64**, each holding the app's folder (unzipped once), so the bench can't be mistaken for Saraj. Unpacked and started on this PC. An installer waits for your decision.*
 - [x] E8 Final summary of done, partial and not possible, with reasons · M10
   - *M10: [docs/SUMMARY.md](docs/SUMMARY.md).*
