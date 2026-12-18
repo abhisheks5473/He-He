@@ -31,6 +31,9 @@ public static class TargetMatcher
         "button", "link", "tab", "toggle", "switch", "option", "item", "menu", "field", "icon", "entry", "box",
     ];
 
+    /// <summary>Pixels added to a plain element's distance when ranking, so a real control up to this much further wins.</summary>
+    private const int PlainPenalty = 100;
+
     /// <summary>Roles that only show text or group others: fine to match, but a real control wins a tie.</summary>
     private static readonly HashSet<string> PlainRoles = new(StringComparer.Ordinal) { "text", "group", "pane", "custom", "image", "window", "document" };
 
@@ -87,10 +90,11 @@ public static class TargetMatcher
             matches.Add(new TargetMatch(element, quality, distance, at));
         }
 
+        // Plain elements count as a little further away, so a real control close by beats a group or text with the same
+        // name under the aim (a drop-down list's "Dark" item, not the "Dark" group around it).
         return matches
             .OrderByDescending(m => m.Quality)
-            .ThenBy(m => m.Distance)
-            .ThenBy(m => IsPlain(m.Element) ? 1 : 0)
+            .ThenBy(m => m.Distance + (IsPlain(m.Element) ? PlainPenalty : 0))
             .ThenBy(m => Area(m.Element))
             .FirstOrDefault();
     }

@@ -124,6 +124,19 @@ public class TargetMatcherTests
     }
 
     [Fact]
+    public void A_list_item_close_by_beats_a_group_with_the_same_name_under_the_aim()
+    {
+        // Seen live in Settings: the aim landed on a "Dark" group; the clickable "Dark" item was 65 px away.
+        var group = Element("Dark", "group", 1500, 470, 400, 40);
+        var item = Element("Dark", "list item", 1600, 540, 220, 44);
+
+        var match = TargetMatcher.Choose([group, item], "Dark", new ScreenPoint(1715, 489), Display);
+
+        Assert.Same(item, match?.Element);
+        Assert.Equal(new ScreenPoint(1710, 562), match!.ClickAt);
+    }
+
+    [Fact]
     public void A_better_name_beats_a_nearer_weaker_one()
     {
         var exact = Element("Light", "list item", 1200, 700, 200, 40);
@@ -208,6 +221,18 @@ public class NamedClickTests
         Assert.False(result.Ok);
         Assert.Empty(rig.InputEvents);
         Assert.Contains("administrator", result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_settings_page_opens_through_the_desktop_and_is_refused_in_teach_mode()
+    {
+        var rig = new Rig();
+        var opened = await rig.Run(new OpenSettingsPageAction("ms-settings:colors"));
+        Assert.False(opened.Ok); // the fake desktop has no Settings pages: the default says so
+        Assert.Contains("isn't available here", opened.Message, StringComparison.Ordinal);
+        Assert.True(ActionExecutor.IsInput(new OpenSettingsPageAction("ms-settings:colors")));
+        Assert.True(SettingsPage.IsValid("ms-settings:colors"));
+        Assert.False(SettingsPage.IsValid("ms-settings:Colors"));
     }
 
     [Fact]

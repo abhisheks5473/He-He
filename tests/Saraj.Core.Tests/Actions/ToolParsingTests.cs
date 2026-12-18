@@ -107,6 +107,21 @@ public class ToolCallParserTests
         Assert.Null(Assert.IsType<ClickAction>(Parse("click", $$"""{"x": 1, "y": 1, "target": "{{new string('a', 200)}}"}""")).Target);
     }
 
+    [Theory]
+    [InlineData("colors", "ms-settings:colors")]
+    [InlineData(" MS-Settings:Personalization-Background ", "ms-settings:personalization-background")]
+    [InlineData("network-wifi", "ms-settings:network-wifi")]
+    public void A_settings_page_is_opened_by_its_address(string page, string uri) =>
+        Assert.Equal(uri, Assert.IsType<OpenSettingsPageAction>(Parse("open_settings_page", $$"""{"page": "{{page}}"}""")).Uri);
+
+    [Theory]
+    [InlineData("colors & calc")]
+    [InlineData("https://example.com")]
+    [InlineData("ms-settings:colors?x=1")]
+    [InlineData("..\\..\\windows")]
+    public void Anything_but_a_settings_page_name_is_refused(string page) =>
+        Assert.Contains("Windows Settings page", Refusal("open_settings_page", $$"""{"page": "{{page.Replace("\\", "\\\\", StringComparison.Ordinal)}}"}"""), StringComparison.Ordinal);
+
     [Fact]
     public void Task_done_reads_its_status_and_defaults_to_done()
     {

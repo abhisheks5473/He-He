@@ -64,7 +64,7 @@ public sealed class TaskLoop
         "then carry on with the task.";
 
     /// <summary>A pause after a step's result before its turn is sent, so the fresh frame is in first.</summary>
-    public static readonly TimeSpan StepDelay = TimeSpan.FromMilliseconds(250);
+    public static readonly TimeSpan StepDelay = TimeSpan.FromMilliseconds(150);
 
     /// <summary>Quiet after the model's turn ends (and its last tool result is back) before a reminder.</summary>
     public static readonly TimeSpan QuietAfterTurn = TimeSpan.FromSeconds(1.5);
@@ -290,17 +290,19 @@ public sealed class TaskLoop
     }
 
     /// <summary>
-    /// What to do now. <paramref name="blocked"/>: something rules out sending at this moment (Saraj's reply is
-    /// still playing, you're talking, actions are paused, a budget question is open); it waits.
+    /// What to do now. <paramref name="blocked"/>: something rules out sending at this moment (you're talking, actions
+    /// are paused, a budget question is open); it waits. <paramref name="replyPlaying"/>: Saraj's last reply is still
+    /// being spoken. A step turn goes out anyway (its reply is queued behind), so a task doesn't wait on narration;
+    /// reminders and resumes wait for it to finish.
     /// </summary>
-    public TaskLoopStep Check(TimeSpan now, bool blocked)
+    public TaskLoopStep Check(TimeSpan now, bool blocked, bool replyPlaying = false)
     {
         lock (gate)
         {
             var busy = inFlight > 0 || (turnOpen && now - lastModelActivity < SilentTurnLimit);
             if (resumePending && active)
             {
-                if (blocked || busy || dueAt is not { } resumeAt || now < resumeAt)
+                if (blocked || replyPlaying || busy || dueAt is not { } resumeAt || now < resumeAt)
                 {
                     return TaskLoopStep.Nothing;
                 }
@@ -329,9 +331,9 @@ public sealed class TaskLoop
                 return TaskLoopStep.Nothing;
             }
 
-            if (blocked || busy)
+            if (blocked || replyPlaying || busy)
             {
-                dueAt = blocked ? now + Recheck : null;
+                dueAt = blocked || replyPlaying ? now + Recheck : null;
                 return TaskLoopStep.Nothing;
             }
 

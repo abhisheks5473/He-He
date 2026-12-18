@@ -75,6 +75,44 @@ public class DesktopCaptureTests
     }
 
     [Fact]
+    public async Task A_held_stream_sends_nothing_and_the_settled_frame_comes_from_the_running_capture()
+    {
+        TestSupport.RequireDesktop();
+        var settings = new CaptureSettings { SkipUnchangedFrames = false };
+        await using var streamer = new ScreenStreamer(() => settings);
+        var sent = 0;
+        streamer.FrameSent += (_, _) => Interlocked.Increment(ref sent);
+        streamer.Start();
+        try
+        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (Volatile.Read(ref sent) == 0 && waited.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                await Task.Delay(100, TestContext.Current.CancellationToken);
+            }
+
+            Assert.True(Volatile.Read(ref sent) > 0, "The stream never sent a frame.");
+            using (streamer.Hold())
+            {
+                var before = Volatile.Read(ref sent);
+                await Task.Delay(2500, TestContext.Current.CancellationToken);
+                Assert.Equal(before, Volatile.Read(ref sent)); // nothing while held
+
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var (frame, settled) = await streamer.SendSettledAsync(TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(1.2), TestContext.Current.CancellationToken);
+                Assert.NotNull(frame);
+                Assert.Equal(before + 1, Volatile.Read(ref sent));
+                Assert.True(settled <= TimeSpan.FromSeconds(1.3), $"Settling took {settled.TotalMilliseconds:0} ms.");
+                Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2.5), $"The settled frame took {clock.Elapsed.TotalMilliseconds:0} ms.");
+            }
+        }
+        finally
+        {
+            await streamer.StopAsync();
+        }
+    }
+
+    [Fact]
     public async Task Captures_the_primary_display_at_the_configured_size()
     {
         TestSupport.RequireDesktop();

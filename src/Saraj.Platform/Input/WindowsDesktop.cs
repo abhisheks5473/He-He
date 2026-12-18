@@ -110,7 +110,57 @@ public sealed class WindowsDesktop : IDesktopServices, IDisposable
 
     public Task<IReadOnlyList<string>> AppNamesAsync(CancellationToken cancellationToken) => startApps.NamesAsync(cancellationToken);
 
-    public Task LaunchAsync(string appName, CancellationToken cancellationToken) => startApps.LaunchAsync(appName, cancellationToken);
+    public async Task LaunchAsync(string appName, CancellationToken cancellationToken)
+    {
+        var before = NativeMethods.GetForegroundWindow();
+        await startApps.LaunchAsync(appName, cancellationToken).ConfigureAwait(false);
+        await WaitForNewForegroundAsync(before, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task OpenSettingsPageAsync(string uri, CancellationToken cancellationToken)
+    {
+        if (!SettingsPage.IsValid(uri))
+        {
+            throw new DesktopActionException($"\"{uri}\" isn't a Windows Settings page address (like ms-settings:colors).");
+        }
+
+        var before = NativeMethods.GetForegroundWindow();
+        try
+        {
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            throw new DesktopActionException($"Windows couldn't open {uri}: {ex.Message}", ex);
+        }
+
+        Saraj.Core.Logging.Log.Info($"Opened {uri}.");
+
+        // Settings already in front just changes page in the same window, so there's no new window to wait for.
+        if (Describe(before, password: false).ProcessName != "systemsettings.exe")
+        {
+            await WaitForNewForegroundAsync(before, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Waits (up to 3 s) until another window than <paramref name="before"/> is in front, so an app or page that was
+    /// just opened has appeared before the next step; much shorter than a fixed wait when the app is quick.
+    /// </summary>
+    private static async Task WaitForNewForegroundAsync(IntPtr before, CancellationToken cancellationToken)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(3))
+        {
+            var now = NativeMethods.GetForegroundWindow();
+            if (now != IntPtr.Zero && now != before && !ForegroundTracker.IsOwn(now))
+            {
+                return;
+            }
+
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     public Task<UiSnapshot> SnapshotAsync(CancellationToken cancellationToken)
     {

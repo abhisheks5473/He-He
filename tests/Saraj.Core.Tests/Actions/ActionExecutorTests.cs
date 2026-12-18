@@ -38,9 +38,9 @@ public class ActionExecutorTests
         await rig.Run(new MoveAction(new ScreenPoint(1000, 600)));
 
         var moves = rig.InputEvents.Where(e => e.StartsWith("move", StringComparison.Ordinal)).ToList();
-        Assert.InRange(moves.Count, 10, 16);
+        Assert.InRange(moves.Count, 8, 13);
         Assert.Equal("move 1000,600", moves[^1]);
-        Assert.InRange(rig.Timing.Total.TotalMilliseconds, 240, 260); // the profile's 250 ms travel
+        Assert.InRange(rig.Timing.Total.TotalMilliseconds, 140, 160); // the profile's 150 ms travel
     }
 
     [Fact]

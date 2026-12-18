@@ -72,7 +72,10 @@ internal sealed class ActionRunner : IDisposable
     public static readonly TimeSpan AutoResumeAfter = TimeSpan.FromSeconds(3);
 
     /// <summary>The longest wait for the screen to stop changing after an action, before its fresh frame is taken.</summary>
-    private static readonly TimeSpan SettleLimit = TimeSpan.FromSeconds(1.5);
+    private static readonly TimeSpan SettleLimit = TimeSpan.FromSeconds(1.2);
+
+    /// <summary>No new picture for this long means the screen has settled (Windows' own animations take about 150 ms).</summary>
+    private static readonly TimeSpan StillFor = TimeSpan.FromMilliseconds(200);
 
     /// <summary>The model called task_done: the task is over, or waits for the user.</summary>
     public event EventHandler<TaskOutcome>? TaskDone;
@@ -125,19 +128,26 @@ internal sealed class ActionRunner : IDisposable
 
         var stop = stopAll.Token;
         var plannedOn = Volatile.Read(ref screenVersion);
+
+        // From the moment an action is asked for until its result's frame is out, the regular stream holds off, so
+        // that frame gets the one-a-second slot without waiting.
+        var hold = ToolCatalog.Acting.Contains(call.Name) ? streamer.Hold() : null;
         try
         {
             await liveTurn.WaitAsync(stop).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
+            hold?.Dispose();
             return Reply(call, false, $"Not done: the user stopped Saraj ({stopReason ?? "Stop"}).", ToolResultTiming.WhenIdle);
         }
 
         try
         {
             var stale = plannedOn != Volatile.Read(ref screenVersion);
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var (action, result) = await RunAsync(call, space, stale, stop).ConfigureAwait(false);
+            var acted = System.Diagnostics.Stopwatch.GetElapsedTime(started);
             var message = result.Message;
             if (result.Image is { } image)
             {
@@ -150,12 +160,16 @@ internal sealed class ActionRunner : IDisposable
             }
             else if (action is not null && ActionExecutor.IsInput(action) && result.Ok && !stop.IsCancellationRequested)
             {
-                if (await SendFreshFrameAsync(settle: true, stop).ConfigureAwait(false))
+                var framed = System.Diagnostics.Stopwatch.GetTimestamp();
+                var (frame, settled) = await SendSettledFrameAsync(stop).ConfigureAwait(false);
+                if (frame)
                 {
                     message += " A fresh frame showing the screen after this step was just sent: use it for your next step.";
                 }
 
                 Interlocked.Increment(ref screenVersion);
+                Log.Info($"Step timing: {call.Name} {acted.TotalMilliseconds:0} ms, screen settled in {settled.TotalMilliseconds:0} ms, " +
+                    $"frame {(frame ? "sent" : "not sent")} {System.Diagnostics.Stopwatch.GetElapsedTime(framed).TotalMilliseconds:0} ms after the action.");
             }
 
             // Silent: a tool result carries no frames, so the step turn that follows (TaskLoop) is what prompts the
@@ -164,7 +178,27 @@ internal sealed class ActionRunner : IDisposable
         }
         finally
         {
+            hold?.Dispose();
             liveTurn.Release();
+        }
+    }
+
+    /// <summary>After an action: waits for the screen to settle, then sends its frame. Never throws.</summary>
+    private async Task<(bool Sent, TimeSpan Settled)> SendSettledFrameAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var (frame, settled) = await streamer.SendSettledAsync(StillFor, SettleLimit, cancellationToken).ConfigureAwait(false);
+            return (frame is not null, settled);
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, TimeSpan.Zero);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Couldn't send a fresh frame: {ex.Message}");
+            return (false, TimeSpan.Zero);
         }
     }
 
@@ -455,6 +489,7 @@ internal sealed class ActionRunner : IDisposable
         ScreenshotAction { Region: not null } => "Taking a closer look…",
         ScreenshotAction => "Looking at the screen…",
         LaunchAppAction launch => $"Opening {launch.Name}…",
+        OpenSettingsPageAction => "Opening Settings…",
         WindowsSearchAction => "Searching Windows…",
         SwitchDesktopAction => "Switching desktops…",
         SwitchDisplayAction => "Switching displays…",

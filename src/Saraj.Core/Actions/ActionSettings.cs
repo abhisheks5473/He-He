@@ -94,8 +94,8 @@ public sealed record SpeedProfile(
         TimeSpan.FromMilliseconds(90), TimeSpan.FromMilliseconds(80), TimeSpan.FromMilliseconds(400));
 
     public static SpeedProfile Balanced { get; } = new(
-        TimeSpan.FromMilliseconds(250), 15, TimeSpan.FromMilliseconds(25), TimeSpan.FromMilliseconds(40),
-        TimeSpan.FromMilliseconds(70), TimeSpan.FromMilliseconds(40), TimeSpan.FromMilliseconds(200));
+        TimeSpan.FromMilliseconds(150), 12, TimeSpan.FromMilliseconds(25), TimeSpan.FromMilliseconds(40),
+        TimeSpan.FromMilliseconds(70), TimeSpan.FromMilliseconds(40), TimeSpan.FromMilliseconds(120));
 
     public static SpeedProfile Fast { get; } = new(
         TimeSpan.FromMilliseconds(60), 4, TimeSpan.FromMilliseconds(6), TimeSpan.FromMilliseconds(20),

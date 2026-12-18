@@ -279,5 +279,6 @@ End-to-end tasks in real apps, with your key and actions on. They also serve as 
 
 | Date | Milestone | Windows build | Scaling / monitors | Passed | Failed (numbers and notes) | Tester |
 |---|---|---|---|---|---|---|
+| 2026-12-18 | 0.1.3 (speed), typed | Windows 11 (26300) | 2560×1600 at 150 %, one display | 11.1 and 11.2 by typing: light mode in 8.6 s (3 steps), dark mode in 10.8 s (4 steps); Settings page opened directly; steps about 2 s; sessions about $0.02–0.06 | One click hit a `Dark` group instead of the list item (fixed after the run, not yet re-run) | Claude, with the user's permission |
 | 2026-12-18 | 0.1.2 (fixes after first real use), typed | Windows 11 (26300) | 2560×1600 at 150 %, one display | 11.1 and 11.2 by typing: light mode in about 20 s, dark mode in 20 s, both on their own, `task_done` called; named clicks matched list items (one moved 21 px); 1,581 image tokens in context (0 in the same test on 0.1.1); session cost about $0.03 | Voice runs of 11.1–11.7 not yet done | Claude, with the user's permission |
 | 2026-12-18 | 0.1.0, by voice | Windows 11 (26300) | 2560×1600 at 150 %, one display | | Light mode: stopped after a step or two, repeated clicks beside the drop-down; 15 min, about $8.36 | The user |

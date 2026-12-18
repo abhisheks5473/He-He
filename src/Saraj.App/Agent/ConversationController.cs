@@ -107,6 +107,10 @@ internal sealed class ConversationController : IAsyncDisposable
     /// <summary>Frames sent to the current live session (reset when one starts).</summary>
     private int framesThisSession;
 
+    /// <summary>For the step timings in the log: when the last tool result went back, and when the last step turn went out.</summary>
+    private TimeSpan lastResultAt;
+    private long stepTurnAtTicks;
+
     /// <summary>Frames per second while Windows battery saver is on (and Saraj is set to save battery).</summary>
     public const double BatteryFramesPerSecond = 0.5;
 
@@ -168,7 +172,7 @@ internal sealed class ConversationController : IAsyncDisposable
             actions.Arbiter.Tick(clock.Elapsed);
             UpdateBadge();
             CheckTask();
-        }, null, 250, 250);
+        }, null, 100, 100);
         voice.Snap += (_, _) => actions.Reviews.Approve("with a snap", deliberate: false);
         geminiEndpoint = new GeminiKeyEndpoint(() => ReadKey(SecretKind.GeminiApiKey), Http);
         quietTimer = new Timer(_ => OnQuiet(), null, Timeout.Infinite, Timeout.Infinite);
@@ -829,7 +833,9 @@ internal sealed class ConversationController : IAsyncDisposable
         }
         finally
         {
+            lastResultAt = clock.Elapsed;
             task.ResultSent(clock.Elapsed, silent);
+            CheckTask();
             ResetQuietTimer();
         }
     }
@@ -843,13 +849,15 @@ internal sealed class ConversationController : IAsyncDisposable
             return;
         }
 
-        var blocked = voice.IsPlaying || voice.IsSpeaking || locked || actions.Arbiter.Paused != PauseReason.None
+        var blocked = voice.IsSpeaking || locked || actions.Arbiter.Paused != PauseReason.None
             || actions.Reviews.Pending is not null || meter.Watcher.Pending is not null;
-        switch (task.Check(clock.Elapsed, blocked))
+        switch (task.Check(clock.Elapsed, blocked, replyPlaying: voice.IsPlaying))
         {
             case TaskLoopStep.Step:
                 // The action's fresh frame went out before its result; this turn carries it to the model.
                 session.SendText(TaskLoop.StepText);
+                Interlocked.Exchange(ref stepTurnAtTicks, clock.Elapsed.Ticks);
+                Log.Info($"Step timing: step turn sent {(clock.Elapsed - lastResultAt).TotalMilliseconds:0} ms after the result.");
                 ResetQuietTimer();
                 break;
             case TaskLoopStep.Nudge:
@@ -1051,6 +1059,7 @@ internal sealed class ConversationController : IAsyncDisposable
         }
 
         task.TurnComplete(clock.Elapsed, said);
+        CheckTask();
 
         // The floating answer stays a little while after the reply ends.
         if (board.Items.Any(i => i.Id == OverlayBoard.AnswerId))
@@ -1066,6 +1075,10 @@ internal sealed class ConversationController : IAsyncDisposable
         if (sender is GeminiLiveSession session)
         {
             task.ToolCalled(ToolCatalog.Acting.Contains(call.Name), ToolCatalog.Looking.Contains(call.Name), clock.Elapsed);
+            if (Interlocked.Exchange(ref stepTurnAtTicks, 0) is var stepAt and not 0)
+            {
+                Log.Info($"Step timing: the model's next call ({call.Name}) came {(clock.Elapsed - TimeSpan.FromTicks(stepAt)).TotalMilliseconds:0} ms after the step turn.");
+            }
 
             // Runs in the background; actions and looks take turns, in the order they came.
             _ = RunToolCallAsync(session, call);

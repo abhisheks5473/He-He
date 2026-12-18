@@ -105,6 +105,21 @@ public class TaskLoopTests
     }
 
     [Fact]
+    public void A_step_turn_does_not_wait_for_narration_but_a_reminder_does()
+    {
+        var loop = new TaskLoop();
+        loop.ToolCalled(acting: true, looking: false, S(10));
+        loop.TurnComplete(S(10), "Opening Settings.");
+        loop.ResultSent(S(10.5), silent: true);
+
+        Assert.Equal(TaskLoopStep.Step, loop.Check(S(11), blocked: false, replyPlaying: true));
+
+        ReplyWithoutActing(loop, 12, "Let me see.");
+        Assert.Equal(TaskLoopStep.Nothing, loop.Check(S(14), blocked: false, replyPlaying: true));
+        Assert.Equal(TaskLoopStep.Nudge, loop.Check(S(14) + TaskLoop.Recheck, blocked: false));
+    }
+
+    [Fact]
     public void A_turn_whose_end_never_arrives_does_not_hold_the_step_forever()
     {
         var loop = new TaskLoop();

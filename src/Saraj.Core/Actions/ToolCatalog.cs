@@ -68,7 +68,7 @@ public static class ToolCatalog
     public static readonly IReadOnlySet<string> Acting = new HashSet<string>(StringComparer.Ordinal)
     {
         "click", "move_pointer", "drag", "scroll", "app_zoom", "type_text", "paste_text", "press_keys", "hold_keys",
-        "launch_app", "windows_search", "switch_virtual_desktop", "ui_invoke",
+        "launch_app", "open_settings_page", "windows_search", "switch_virtual_desktop", "ui_invoke",
     };
 
     /// <summary>Tools that only read the screen; they count as progress during a task but don't start one.</summary>
@@ -176,6 +176,9 @@ public static class ToolCatalog
         ]);
         yield return new("launch_app", "Open an app from the Start menu by name, like \"Notepad\", \"Settings\" or \"Microsoft Edge\".", [
             new("name", "string", "The app's name; close is fine."),
+        ]);
+        yield return new("open_settings_page", "Open a Windows Settings page directly, the quickest way to any setting: for example colors (light or dark mode, accent colour), display, sound, bluetooth, network-wifi, defaultapps, dateandtime, windowsupdate.", [
+            new("page", "string", "The page's ms-settings name, like \"colors\" or \"ms-settings:personalization-background\"."),
         ]);
         yield return new("windows_search", "Search Windows from the Start menu: apps, settings pages and files.", [
             new("query", "string", "What to search for."),

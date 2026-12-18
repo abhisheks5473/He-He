@@ -147,6 +147,34 @@ public sealed record LaunchAppAction(string Name) : AgentAction
     public override string Describe() => $"launch \"{Name}\"";
 }
 
+/// <summary>Opens a Windows Settings page straight from its address (<see cref="SettingsPage"/>), like ms-settings:colors.</summary>
+public sealed record OpenSettingsPageAction(string Uri) : AgentAction
+{
+    public override string Describe() => $"open {Uri}";
+}
+
+/// <summary>Windows Settings page addresses: "ms-settings:" and a page name of letters, digits and dashes.</summary>
+public static class SettingsPage
+{
+    public const string Scheme = "ms-settings:";
+
+    /// <summary>The address for a page given as "colors" or "ms-settings:colors" (any case), or null if it isn't one.</summary>
+    public static string? Normalize(string? page)
+    {
+        var text = (page ?? "").Trim().ToLowerInvariant();
+        if (text.StartsWith(Scheme, StringComparison.Ordinal))
+        {
+            text = text[Scheme.Length..];
+        }
+
+        return text.Length is > 0 and <= 60 && text.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-')
+            ? Scheme + text
+            : null;
+    }
+
+    public static bool IsValid(string? uri) => uri is not null && Normalize(uri) == uri;
+}
+
 /// <summary>Opens Start, types the query and optionally opens the top result.</summary>
 public sealed record WindowsSearchAction(string Query, bool OpenTopResult) : AgentAction
 {

@@ -22,7 +22,9 @@ public sealed class ActionExecutor : IDisposable
     private static readonly TimeSpan StartMenuOpen = TimeSpan.FromMilliseconds(700);
     private static readonly TimeSpan SearchResults = TimeSpan.FromMilliseconds(900);
     private static readonly TimeSpan PasteRead = TimeSpan.FromMilliseconds(300);
-    private static readonly TimeSpan LaunchSettle = TimeSpan.FromSeconds(3);
+
+    /// <summary>After an app's window comes to the front (Windows desktop waits for that), how long it may keep drawing.</summary>
+    private static readonly TimeSpan LaunchSettle = TimeSpan.FromSeconds(1);
 
     private readonly IInputSink input;
     private readonly IDesktopServices desktop;
@@ -188,7 +190,7 @@ public sealed class ActionExecutor : IDisposable
             ClickAction click => desktop.AtPoint(click.At ?? input.Cursor),
             UiInvokeAction invoke => desktop.ElementTarget(invoke.ElementId),
             KeyAction or TypeTextAction or PasteTextAction or HoldKeyAction => desktop.FocusForKeys(),
-            LaunchAppAction or WindowsSearchAction or HandOffAction => TargetInfo.Nothing,
+            LaunchAppAction or OpenSettingsPageAction or WindowsSearchAction or HandOffAction => TargetInfo.Nothing,
             _ => null,
         };
         if (target is null)
@@ -246,7 +248,7 @@ public sealed class ActionExecutor : IDisposable
 
     /// <summary>Actions that send input; teach mode refuses them.</summary>
     public static bool IsInput(AgentAction action) => action is ClickAction or MoveAction or DragAction or MouseButtonAction or ScrollAction
-        or ZoomAction or TypeTextAction or PasteTextAction or KeyAction or HoldKeyAction or LaunchAppAction or WindowsSearchAction
+        or ZoomAction or TypeTextAction or PasteTextAction or KeyAction or HoldKeyAction or LaunchAppAction or OpenSettingsPageAction or WindowsSearchAction
         or SwitchDesktopAction or UiInvokeAction or HandOffAction;
 
     /// <summary>Asks you through the review card. No card (or a stop) is a no.</summary>
@@ -306,6 +308,9 @@ public sealed class ActionExecutor : IDisposable
                 return mapper?.FromScreen(cursor.X, cursor.Y) is { } p
                     ? ActionResult.Done(string.Create(CultureInfo.InvariantCulture, $"X={p.X}, Y={p.Y}"))
                     : ActionResult.Done("The pointer is on another display.");
+            case OpenSettingsPageAction page:
+                await desktop.OpenSettingsPageAsync(page.Uri, ct).ConfigureAwait(false);
+                return ActionResult.Done($"Opened {page.Uri}.");
             case LaunchAppAction launch:
                 return await LaunchAsync(launch, ct).ConfigureAwait(false);
             case WindowsSearchAction search:

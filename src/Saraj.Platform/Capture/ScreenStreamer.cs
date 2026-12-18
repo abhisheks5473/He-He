@@ -54,6 +54,9 @@ public sealed class ScreenStreamer : IAsyncDisposable
     /// <summary>The longest wait for a fresh frame while the screen keeps changing.</summary>
     private static readonly TimeSpan FreshFrameLimit = TimeSpan.FromMilliseconds(250);
 
+    /// <summary>How often the picture is checked while waiting for the screen to settle after an action.</summary>
+    private static readonly TimeSpan SettlePoll = TimeSpan.FromMilliseconds(60);
+
     /// <summary>Extra screen pixels masked around a moving hidden window.</summary>
     private const int SweepMargin = 8;
 
@@ -67,6 +70,7 @@ public sealed class ScreenStreamer : IAsyncDisposable
     private Task? loop;
     private PauseReasons paused;
     private long lastSentAt;
+    private int holds;
     private int sent;
     private int skippedUnchanged;
     private int noNewFrame;
@@ -257,6 +261,144 @@ public sealed class ScreenStreamer : IAsyncDisposable
         return frame;
     }
 
+    /// <summary>
+    /// Holds the regular stream back until disposed (it nests), so that while an action runs no frame takes the
+    /// one-a-second slot the frame showing its result will need.
+    /// </summary>
+    public IDisposable Hold()
+    {
+        Interlocked.Increment(ref holds);
+        return new HoldRelease(this);
+    }
+
+    /// <summary>
+    /// Waits for the screen to stop changing (no new picture for <paramref name="still"/>, at most
+    /// <paramref name="limit"/>), then sends a frame of it as the next one, like <see cref="SendNowAsync"/>. While the
+    /// stream runs on that display it watches and reuses the stream's own capture, which is much quicker than starting
+    /// a new one; otherwise it starts one. Returns the frame and how long settling took, or null while paused.
+    /// </summary>
+    public async Task<(SentFrame? Frame, TimeSpan Settled)> SendSettledAsync(TimeSpan still, TimeSpan limit, CancellationToken cancellationToken)
+    {
+        if (paused != PauseReasons.None)
+        {
+            return (null, TimeSpan.Zero);
+        }
+
+        var started = Stopwatch.GetTimestamp();
+        var s = settings();
+        var (display, reason) = ChooseDisplay(s);
+        var stream = capture;
+        if (stream is null || stream.IsClosed || captureDisplay?.DeviceName != display.DeviceName || captureDisplay.Handle != display.Handle)
+        {
+            await WaitForStillAsync(still, limit, cancellationToken).ConfigureAwait(false);
+            return (await SendNowAsync(cancellationToken).ConfigureAwait(false), Stopwatch.GetElapsedTime(started));
+        }
+
+        // Settled means the picture itself stopped changing. New frames alone prove nothing: Windows also sends one
+        // whenever a window hidden from capture repaints, and Saraj's own badge and waveform keep animating.
+        var (settledPixels, settled) = await SettleAsync(stream, still, limit, started, cancellationToken).ConfigureAwait(false);
+        SentFrame? frame = null;
+        await captureGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var remaining = UntilNextFrameSlot();
+            if (remaining > TimeSpan.Zero)
+            {
+                await Task.Delay(remaining, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (ReferenceEquals(stream, capture) && !stream.IsClosed && (settledPixels is not null || stream.HasNewFrame))
+            {
+                // The settled picture is the one to send; a newer one replaces it only if the screen changed again.
+                var newer = stream.HasNewFrame ? await stream.TakeLatestAsync().ConfigureAwait(false) : null;
+                frame = await ProcessAsync(stream, display, reason, s, ChangePolicy.AlwaysAndCount, taken: newer ?? settledPixels).ConfigureAwait(false);
+            }
+            else
+            {
+                // Nothing new on the stream (or it moved on): take one picture the usual way.
+                device ??= CaptureInterop.CreateDevice();
+                using var once = new MonitorCapture(display.Handle, device);
+                if (await once.WaitForFrameAsync(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false))
+                {
+                    frame = await ProcessAsync(once, display, reason, s, ChangePolicy.AlwaysAndCount).ConfigureAwait(false);
+                }
+            }
+
+            if (frame is not null)
+            {
+                Interlocked.Exchange(ref lastSentAt, Stopwatch.GetTimestamp());
+            }
+        }
+        finally
+        {
+            captureGate.Release();
+        }
+
+        if (frame is not null)
+        {
+            FrameSent?.Invoke(this, frame);
+        }
+
+        return (frame, settled);
+    }
+
+    /// <summary>
+    /// Watches the stream's pictures until they stop changing for <paramref name="still"/> (or <paramref name="limit"/>
+    /// passes since <paramref name="started"/>). A few slightly changed cells, such as a blinking text cursor, don't count.
+    /// Returns the last picture taken (null if none came) and how long it took.
+    /// </summary>
+    private async Task<(CapturedPixels? Pixels, TimeSpan Settled)> SettleAsync(
+        MonitorCapture stream, TimeSpan still, TimeSpan limit, long started, CancellationToken cancellationToken)
+    {
+        // Small, local changes (a blinking text cursor, a hover glow fading in) don't hold the step up.
+        const int MinorCells = 4;
+        const int MinorShade = 4;
+        CapturedPixels? last = null;
+        FrameSignature? previous = null;
+        var lastChange = started;
+        while (Stopwatch.GetElapsedTime(started) < limit)
+        {
+            await Task.Delay(SettlePoll, cancellationToken).ConfigureAwait(false);
+            if (stream.HasNewFrame)
+            {
+                CapturedPixels? pixels = null;
+                await captureGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    if (ReferenceEquals(stream, capture) && !stream.IsClosed)
+                    {
+                        pixels = await stream.TakeLatestAsync().ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    captureGate.Release();
+                }
+
+                if (pixels is null)
+                {
+                    break; // the stream moved to another display meanwhile
+                }
+
+                var signature = FrameSignature.Compute(pixels.Bgra, pixels.Width, pixels.Height, pixels.Stride);
+                if (previous is null || signature.ChangedCells(previous, MinorShade) > MinorCells)
+                {
+                    lastChange = Stopwatch.GetTimestamp();
+                }
+
+                previous = signature;
+                last = pixels;
+            }
+
+            if (Stopwatch.GetElapsedTime(lastChange) >= still)
+            {
+                break;
+            }
+        }
+
+        return (last, Stopwatch.GetElapsedTime(started));
+    }
+
     /// <summary>A frame (such as a close-up) went to the model another way: the next one keeps a second's gap from it.</summary>
     public void NoteFrameSent() => Interlocked.Exchange(ref lastSentAt, Stopwatch.GetTimestamp());
 
@@ -267,6 +409,19 @@ public sealed class ScreenStreamer : IAsyncDisposable
         device?.Dispose();
         device = null;
         captureGate.Dispose();
+    }
+
+    private sealed class HoldRelease(ScreenStreamer streamer) : IDisposable
+    {
+        private int released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref released, 1) == 0)
+            {
+                Interlocked.Decrement(ref streamer.holds);
+            }
+        }
     }
 
     private enum ChangePolicy
@@ -318,6 +473,13 @@ public sealed class ScreenStreamer : IAsyncDisposable
 
     private async Task TickAsync(CaptureSettings s, CancellationToken cancellationToken)
     {
+        // While an action runs, the stream holds off: the frame taken once it's done shows the result, and it gets the
+        // one-a-second slot without waiting.
+        if (Volatile.Read(ref holds) > 0)
+        {
+            return;
+        }
+
         var (display, reason) = ChooseDisplay(s);
 
         await captureGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -356,6 +518,12 @@ public sealed class ScreenStreamer : IAsyncDisposable
                 }
             }
 
+            // An action may have started during that wait: its result's frame needs the slot.
+            if (Volatile.Read(ref holds) > 0)
+            {
+                return;
+            }
+
             var policy = s.SkipUnchangedFrames ? ChangePolicy.OnlyIfChanged : ChangePolicy.Always;
             var frame = await ProcessAsync(capture, display, reason, s, policy).ConfigureAwait(false);
             if (frame is not null)
@@ -370,10 +538,16 @@ public sealed class ScreenStreamer : IAsyncDisposable
         }
     }
 
+    /// <param name="taken">Pixels already copied from <paramref name="source"/>, used as they are when nothing needs hiding.</param>
     private async Task<SentFrame?> ProcessAsync(
-        MonitorCapture source, DisplayInfo display, FocusReason reason, CaptureSettings s, ChangePolicy policy, PixelRect? crop = null)
+        MonitorCapture source, DisplayInfo display, FocusReason reason, CaptureSettings s, ChangePolicy policy, PixelRect? crop = null, CapturedPixels? taken = null)
     {
         var blockList = BlockList.From(s);
+        if (!blockList.IsEmpty)
+        {
+            // Hiding needs a picture taken between two window listings (below), not one taken earlier.
+            taken = null;
+        }
 
         // A captured frame shows windows where they were a frame or two earlier, so the window list read now
         // can be ahead of the picture. When something must be hidden, list the windows, then wait for a frame
@@ -398,7 +572,7 @@ public sealed class ScreenStreamer : IAsyncDisposable
         }
 
         var started = Stopwatch.GetTimestamp();
-        var pixels = await source.TakeLatestAsync().ConfigureAwait(false);
+        var pixels = taken ?? await source.TakeLatestAsync().ConfigureAwait(false);
         if (pixels is null)
         {
             Interlocked.Increment(ref noNewFrame);

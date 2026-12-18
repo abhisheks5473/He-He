@@ -2,7 +2,7 @@
 
 Saraj is a Windows 11 desktop agent you talk or type to. It watches your screen live and works your apps for you while you watch: clicking, typing, scrolling and switching windows. You can stop it at any moment.
 
-**Status: version 0.1.2, all ten milestones built.** Everything is unit-tested and checked on screen. The first try with a real key found two problems: Saraj stopped after every step or two, and its clicks missed a drop-down. The cause was that the live model sees new frames only in a user turn, so it took its next steps blind. 0.1.2 fixes both (see [Finishing tasks and clicking accurately](#finishing-tasks-and-clicking-accurately)). With a real key and typed requests, it switched Windows to light mode and back on its own, each in under a minute. The other end-to-end checks that need your key are still to run ([docs/MANUAL-TESTS.md](docs/MANUAL-TESTS.md)), and no latency has been measured yet (see [Measured latency](#measured-latency)). Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen, by voice or typing over a live Gemini session or by typing to Claude turn by turn, and, once you switch it on, acts in your apps: clicking, typing, opening apps and using their controls. Your mouse and keyboard always win, Stop or Esc twice ends a task, and Saraj asks before sending, posting, buying, paying or deleting. It points, draws notes, panels and diagrams on your screen, and has a teach mode where you do the clicking. It remembers what you ask it to, follows your own standing instructions, and can open a text chat or hand coding tasks to your coding agent. It shows what each session costs and keeps to the daily and weekly budgets you set. Apps you choose are painted over before any frame leaves your PC. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
+**Status: version 0.1.3, all ten milestones built.** Everything is unit-tested and checked on screen. The first try with a real key found two problems: Saraj stopped after every step or two, and its clicks missed a drop-down. The cause was that the live model sees new frames only in a user turn, so it took its next steps blind. 0.1.2 fixed both, and 0.1.3 made each step about twice as fast (see [Finishing tasks and clicking accurately](#finishing-tasks-and-clicking-accurately)). With a real key and typed requests, 0.1.3 switches Windows to light mode in about 9 seconds and back in about 11. The other end-to-end checks that need your key are still to run ([docs/MANUAL-TESTS.md](docs/MANUAL-TESTS.md)), and no latency has been measured yet (see [Measured latency](#measured-latency)). Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen, by voice or typing over a live Gemini session or by typing to Claude turn by turn, and, once you switch it on, acts in your apps: clicking, typing, opening apps and using their controls. Your mouse and keyboard always win, Stop or Esc twice ends a task, and Saraj asks before sending, posting, buying, paying or deleting. It points, draws notes, panels and diagrams on your screen, and has a teach mode where you do the clicking. It remembers what you ask it to, follows your own standing instructions, and can open a text chat or hand coding tasks to your coding agent. It shows what each session costs and keeps to the daily and weekly budgets you set. Apps you choose are painted over before any frame leaves your PC. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
 
 **New here?** Follow [Install, step by step](#install-step-by-step): seven short steps from download to your first question, and two optional ones after that.
 
@@ -127,7 +127,7 @@ You might also set a **daily budget** in **Settings… → Usage** so you never 
 
 **Permissions:** Windows desktop apps don't ask for permission to see the screen or use the mouse and keyboard, so Saraj gives you its own switches instead (tray menu: **Saraj can see the screen**, **Saraj can act**; actions are off until you turn them on). The microphone needs Windows' setting **Settings → Privacy & security → Microphone → Let desktop apps access your microphone**; Saraj tells you if it's off. Windows may draw a yellow border around the screen while Saraj captures it, where it doesn't let apps turn the border off.
 
-**Saraj.Bench**, the click-latency test, comes as a separate zip (`Saraj.Bench-0.1.2-win-x64.zip`); you only need it to measure latency.
+**Saraj.Bench**, the click-latency test, comes as a separate zip (`Saraj.Bench-0.1.3-win-x64.zip`); you only need it to measure latency.
 
 ### Uninstall
 
@@ -158,7 +158,19 @@ Keys are kept in **Windows Credential Manager** for your Windows account (as `Sa
 
 ### Measured latency
 
-Saraj logs how long each reply takes to start, from the end of your words (or from Enter) to its first sound or text, and writes the median and 90th percentile when a session ends. **No figures have been measured yet**, because Saraj was built without an API key: the first real-key runs (manual tests 4.4–4.9, 4.16 and 9.9) fill in these tables, with the PC, network and date. Figures from any other product are not used, and none are promised.
+Saraj logs how long each reply takes to start, from the end of your words (or from Enter) to its first sound or text, and writes the median and 90th percentile when a session ends. During a task it also logs the timing of every step ("Step timing: …": the action, the wait for the screen to settle, the step turn, and how long the model took to choose its next action). Figures from any other product are not used, and none are promised.
+
+**Measured tasks** (Gemini Live, typed, on the development PC: Windows 11, 2560×1600 at 150 %, home broadband, 18 December 2026). The time runs from the session connecting to the model reporting the task done:
+
+| Version | Task | Steps | Time | Notes |
+|---|---|---|---|---|
+| 0.1.0, by voice | Switch to light mode | many | did not finish in about 15 min | Stalled after a step or two; clicked beside the drop-down; about $8.36 |
+| 0.1.2 | Switch to light mode | 17 | about 45 s | Finished on its own; navigated by the control list |
+| 0.1.2 | Switch back to dark mode | 3 | about 20 s | 3.8 s to open Settings; 3–5 s between actions |
+| 0.1.3 | Switch to light mode | 3 | 8.6 s | Settings page opened directly in 0.16 s |
+| 0.1.3 | Switch back to dark mode | 4 | 10.8 s | One click missed a group, the next landed 65 px over (fixed after this run) |
+
+In 0.1.3, a step takes about 2 seconds: the action itself 0.15–0.65 s; waiting for the screen to settle 0.4 s, or up to 1.2 s while a page or the theme animates; the step turn 0.15–0.25 s after the result; and the model 0.4–1.3 s to pick its next action. Connecting takes about 2 s the first time you type. Reply-start figures for the tables below still come from the manual tests (4.4–4.9, 4.16 and 9.9).
 
 What has been measured, on the development PC (Windows 11, 2560×1600 at 150%): the packaged Saraj opens its Settings window 1.3–2.1 s after a cold start and uses about 170 MB of memory; hiding apps from Saraj adds 55–80 ms to each frame.
 
@@ -206,6 +218,7 @@ Windows itself doesn't let normal apps control **apps running as administrator**
 
 ### Finishing tasks and clicking accurately
 
+- **It's quick.** A step takes about 2 seconds. Saraj waits only until the screen stops changing, then sends the result's picture at once. It goes straight to Windows Settings pages (`ms-settings:`) and doesn't wait for its own speech before the next step. The model is asked not to narrate each step. See [Measured latency](#measured-latency).
 - **Saraj keeps going until the task is done.** Give it a task once ("switch Windows to light mode") and it works through the steps without you asking again. The live model only takes in new frames with a turn from you, so after each step Saraj sends a fresh picture of the screen followed by a short automatic turn that carries it: the model sees what its step did before taking the next one. If the model goes quiet before saying the task is finished, Saraj prompts it to carry on, at most twice in a row without progress. It waits for you instead when it has asked you a question, when you speak or type to it mid-task (until it acts again), and while you have the mouse. Press **Continue** after taking over and it picks up from where the screen is now.
 - **Clicks land on the control the model names.** The live model sees each frame at low detail, so a bare position can be a few dozen pixels off, enough to miss a drop-down. Saraj asks the model for the label of what it's clicking ("Choose your mode", "Light"), finds that control near the aim through Windows UI Automation, and clicks it. The result tells the model what was clicked, so it can retry if that was the wrong thing.
 - **One click per step.** A click the model planned before the previous step changed the screen (for example, picking a list item before the list has opened) is refused or must still find its labelled control, so stale positions don't cause stray clicks.
@@ -289,7 +302,7 @@ While it's working, Saraj streams one display, at most one frame a second: the d
 
 ## Known limitations
 
-- **Lightly tested with a real key.** The provider clients follow the published protocols and pass recorded-message tests. Real-key runs so far: the first (0.1.0, by voice) found the stalls and missed clicks; two typed runs of 0.1.2 switched the theme to light and back without help. Voice runs of 0.1.2 and the rest of the live end-to-end checks are still to do (docs/MANUAL-TESTS.md, "After the first real use").
+- **Lightly tested with a real key.** The provider clients follow the published protocols and pass recorded-message tests. Real-key runs so far: the first (0.1.0, by voice) found the stalls and missed clicks; typed runs of 0.1.2 and 0.1.3 switched the theme to light and back without help. Voice runs and the rest of the live end-to-end checks are still to do (docs/MANUAL-TESTS.md, "After the first real use").
 - **Click precision depends on the app.** Where an app lists its controls for Windows UI Automation (Settings, File Explorer, Office, most browsers' pages), Saraj lands named clicks on the control itself. Elsewhere it relies on the live model's aim, which comes from a low-detail frame and can be off by a few dozen pixels.
 - **Unconfirmed until real use:** where Gemini places screen positions (Saraj assumes a 0–1000 grid over the frame; Settings → Actions → Live positions switches to pixels), and how Gemini's usage reports add up (see [Usage and budgets](#usage-and-budgets)).
 - **About one frame a second.** The live API takes at most one frame a second, so Saraj reacts to the screen more slowly than continuous video would. It sends an extra frame after each action, and sharp close-ups on request.

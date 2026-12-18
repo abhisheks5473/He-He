@@ -151,6 +151,10 @@ public interface IDesktopServices
     /// <summary>Acts on a control from the last snapshot. Returns what happened, for the model.</summary>
     Task<string> InvokeAsync(string elementId, UiVerb verb, string? value, CancellationToken cancellationToken);
 
+    /// <summary>Opens a Windows Settings page by its address (ms-settings:…), and waits for it to come to the front.</summary>
+    Task OpenSettingsPageAsync(string uri, CancellationToken cancellationToken) =>
+        Task.FromException(new DesktopActionException("Opening Settings pages directly isn't available here."));
+
     Task<DesktopContext> ContextAsync(CancellationToken cancellationToken);
 
     /// <summary>Runs the coding-agent command you set up, with the task filled in. Only after your approval.</summary>

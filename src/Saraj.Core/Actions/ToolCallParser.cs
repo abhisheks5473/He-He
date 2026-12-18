@@ -62,6 +62,8 @@ public static class ToolCallParser
         "look_closer" => new ScreenshotAction(null, a.Region("x0", "y0", "x1", "y1")),
         "switch_display" => new SwitchDisplayAction(a.Int("display", null, 1, 16)),
         "launch_app" => new LaunchAppAction(a.Text("name")),
+        "open_settings_page" => new OpenSettingsPageAction(SettingsPage.Normalize(a.Text("page"))
+            ?? throw new ToolArgumentException("page should be a Windows Settings page name like \"colors\" or \"ms-settings:display\": letters, digits and dashes only.")),
         "windows_search" => new WindowsSearchAction(a.Text("query"), a.Bool("open_top_result")),
         "switch_virtual_desktop" => new SwitchDesktopAction(a.Choice("direction", "left", "right") == "right"),
         "ui_snapshot" => new UiSnapshotAction(),
