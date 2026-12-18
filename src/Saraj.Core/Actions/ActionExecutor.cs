@@ -345,7 +345,8 @@ public sealed class ActionExecutor : IDisposable
         var label = click.Target!;
         var found = await desktop.FindNamedAsync(label, aim, ct).ConfigureAwait(false);
         var display = mapper?.Frame.Display ?? new Layout.PixelRect(aim.X - 960, aim.Y - 540, 1920, 1080);
-        var match = TargetMatcher.Choose(found, label, aim, display);
+        var aimOnControl = TargetMatcher.IsControlRole(desktop.AtPoint(aim).ControlRole);
+        var match = TargetMatcher.Choose(found, label, aim, display, aimOnControl);
         Log.Info(match is null
             ? $"Named click: no matching control among {found.Count} found; {(click.MustMatchTarget ? "not clicking (the aim may be out of date)" : "clicking where the model aimed")}."
             : $"Named click: matched a {match.Element.Role} (quality {match.Quality}, {match.Distance} px from the aim).");

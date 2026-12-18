@@ -104,6 +104,9 @@ internal sealed class ConversationController : IAsyncDisposable
     private readonly System.Text.StringBuilder turnWords = new();
     private PauseReason lastPause;
 
+    /// <summary>Frames sent to the current live session (reset when one starts).</summary>
+    private int framesThisSession;
+
     /// <summary>Frames per second while Windows battery saver is on (and Saraj is set to save battery).</summary>
     public const double BatteryFramesPerSecond = 0.5;
 
@@ -123,7 +126,11 @@ internal sealed class ConversationController : IAsyncDisposable
         streamer.FrameSent += (_, frame) =>
         {
             actions!.NoteFrame(frame.Geometry);
-            live?.SendFrame(frame.Jpeg);
+            if (live is { State: LiveSessionState.Live } session)
+            {
+                session.SendFrame(frame.Jpeg);
+                Interlocked.Increment(ref framesThisSession);
+            }
         };
         actions = new ActionRunner(settings, streamer, clock, SecondCheck, RecentWords, board, memory);
         actions.TextChatRequested += (_, topic) => TextChatRequested?.Invoke(this, topic);
@@ -271,6 +278,15 @@ internal sealed class ConversationController : IAsyncDisposable
         }
 
         await voice.EnsureSpeakerAsync();
+
+        // Your text's turn carries the frames sent since the last turn. Right after the session starts there are none
+        // yet, so send one first, or the model would answer without seeing the screen.
+        if (Volatile.Read(ref framesThisSession) == 0)
+        {
+            await actions.SendFreshFrameAsync(settle: false, CancellationToken.None);
+            await Task.Delay(TaskLoop.StepDelay);
+        }
+
         latency.UserFinished(clock.Elapsed);
         task.UserSpoke(clock.Elapsed);
         session.SendText(text);
@@ -413,6 +429,7 @@ internal sealed class ConversationController : IAsyncDisposable
             return;
         }
 
+        Interlocked.Exchange(ref framesThisSession, 0);
         meter.SessionStarted(provider.LiveModel, endsWhenQuiet: false);
         streamer.Start();
         actions.NewSession();
@@ -796,9 +813,12 @@ internal sealed class ConversationController : IAsyncDisposable
 
     private async Task RunToolCallAsync(GeminiLiveSession session, ToolCall call)
     {
+        // An action's or look's result goes back silently; the step turn that follows prompts the model (see TaskLoop).
+        var silent = false;
         try
         {
             var result = await actions.RunLiveAsync(call, session.SendFrame);
+            silent = result.Timing == ToolResultTiming.Silent && call.Name != "task_done";
             session.SendToolResult(result);
         }
         catch (Exception ex)
@@ -809,12 +829,12 @@ internal sealed class ConversationController : IAsyncDisposable
         }
         finally
         {
-            task.ResultSent(clock.Elapsed);
+            task.ResultSent(clock.Elapsed, silent);
             ResetQuietTimer();
         }
     }
 
-    /// <summary>Every quarter second: remind the model to carry on if a task went quiet before task_done.</summary>
+    /// <summary>Every quarter second: send a step turn after an action, or remind the model if a task went quiet before task_done.</summary>
     private void CheckTask()
     {
         var session = live;
@@ -827,6 +847,11 @@ internal sealed class ConversationController : IAsyncDisposable
             || actions.Reviews.Pending is not null || meter.Watcher.Pending is not null;
         switch (task.Check(clock.Elapsed, blocked))
         {
+            case TaskLoopStep.Step:
+                // The action's fresh frame went out before its result; this turn carries it to the model.
+                session.SendText(TaskLoop.StepText);
+                ResetQuietTimer();
+                break;
             case TaskLoopStep.Nudge:
                 _ = RemindAsync(session, TaskLoop.NudgeText, "Carrying on with the task…");
                 break;
@@ -951,7 +976,7 @@ internal sealed class ConversationController : IAsyncDisposable
 
     private void OnReplyAudio(object? sender, AudioChunk chunk)
     {
-        task.ModelActive();
+        task.ModelActive(clock.Elapsed);
         NoteReplyStarted();
         if (settings().Voice.Replies != ReplyStyle.TextOnly)
         {
@@ -974,7 +999,7 @@ internal sealed class ConversationController : IAsyncDisposable
 
         if (piece.Speaker == Speaker.Saraj)
         {
-            task.ModelActive();
+            task.ModelActive(clock.Elapsed);
         }
 
         if (piece.Speaker == Speaker.Saraj && !voice.HasSpeaker)
@@ -1040,7 +1065,7 @@ internal sealed class ConversationController : IAsyncDisposable
     {
         if (sender is GeminiLiveSession session)
         {
-            task.ToolCalled(ToolCatalog.Acting.Contains(call.Name), ToolCatalog.Looking.Contains(call.Name));
+            task.ToolCalled(ToolCatalog.Acting.Contains(call.Name), ToolCatalog.Looking.Contains(call.Name), clock.Elapsed);
 
             // Runs in the background; actions and looks take turns, in the order they came.
             _ = RunToolCallAsync(session, call);

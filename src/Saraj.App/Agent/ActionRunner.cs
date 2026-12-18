@@ -158,7 +158,9 @@ internal sealed class ActionRunner : IDisposable
                 Interlocked.Increment(ref screenVersion);
             }
 
-            return Reply(call, result.Ok, message, ToolResultTiming.WhenIdle);
+            // Silent: a tool result carries no frames, so the step turn that follows (TaskLoop) is what prompts the
+            // model, bringing the fresh frame with it.
+            return Reply(call, result.Ok, message, ToolResultTiming.Silent);
         }
         finally
         {

@@ -165,6 +165,26 @@ public class NamedClickTests
     }
 
     [Fact]
+    public async Task An_aim_already_on_a_control_is_not_pulled_to_a_far_one_with_the_label()
+    {
+        var rig = new Rig();
+        rig.Desktop.Target = rig.Desktop.Target with { ControlName = "Dark", ControlRole = "combo box" };
+        rig.Desktop.Named.Add(new UiElement("", "button", "Light", null, new PixelRect(1000, 400, 100, 40), true, false, []));
+
+        // About 400 px away: within reach for an exact name, but the aim is on a real control.
+        var result = await rig.Run(new ClickAction(new ScreenPoint(590, 420), MouseButton.Left, 1, KeyModifiers.None) { Target = "Light" });
+
+        Assert.Equal(["move 590,420", "down Left", "up Left"], rig.InputEvents);
+        Assert.Contains("\"Dark\" (combo box)", result.Message, StringComparison.Ordinal);
+
+        // Off any control, the same label does move the click.
+        rig.Log.Clear();
+        rig.Desktop.Target = rig.Desktop.Target with { ControlName = null, ControlRole = "pane" };
+        await rig.Run(new ClickAction(new ScreenPoint(590, 420), MouseButton.Left, 1, KeyModifiers.None) { Target = "Light" });
+        Assert.Equal(["move 1050,420", "down Left", "up Left"], rig.InputEvents);
+    }
+
+    [Fact]
     public async Task An_out_of_date_aim_needs_its_control_or_nothing_is_clicked()
     {
         var rig = new Rig();

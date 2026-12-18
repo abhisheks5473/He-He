@@ -240,9 +240,9 @@ Best on a PC (or a fresh Windows user account) that has never run Saraj. None of
 | 10.5 | Run Saraj.Bench from its own zip. | It opens with the hexagon icon; a grid run writes its line to `bench-results.txt`. |
 | 10.6 | Uninstall as the README says. | No Saraj entries remain in Credential Manager, the Start menu, the Run key, `%APPDATA%\Saraj` or `%LOCALAPPDATA%\Saraj`. |
 
-## After the first real use (0.1.1)
+## After the first real use (0.1.1, 0.1.2)
 
-The first try with a real key found Saraj stopping after every step or two, and missing the theme drop-down in Settings. Version 0.1.1 keeps a task going until the model calls `task_done`, and lands named clicks on their control through UI Automation. These checks need your key, Gemini Live and actions on. Keep the log (Settings → Privacy and logs → Open log folder): the lines "Named click: matched …", "Task: reminded the model to carry on" and "The model ended the task (…)" show what happened.
+The first try with a real key found Saraj stopping after every step or two, and missing the theme drop-down in Settings. Versions 0.1.1 and 0.1.2 keep a task going until the model calls `task_done`, show the model the screen after every step (a short automatic turn carries the fresh frame), and land named clicks on their control through UI Automation. These checks need your key, Gemini Live and actions on. Keep the log (Settings → Privacy and logs → Open log folder): the lines "Named click: matched …", "Task: reminded the model to carry on" and "The model ended the task (…)" show what happened.
 
 | # | Steps | Expected |
 |---|---|---|
@@ -279,4 +279,5 @@ End-to-end tasks in real apps, with your key and actions on. They also serve as 
 
 | Date | Milestone | Windows build | Scaling / monitors | Passed | Failed (numbers and notes) | Tester |
 |---|---|---|---|---|---|---|
-| | | | | | | |
+| 2026-12-18 | 0.1.2 (fixes after first real use), typed | Windows 11 (26300) | 2560×1600 at 150 %, one display | 11.1 and 11.2 by typing: light mode in about 20 s, dark mode in 20 s, both on their own, `task_done` called; named clicks matched list items (one moved 21 px); 1,581 image tokens in context (0 in the same test on 0.1.1); session cost about $0.03 | Voice runs of 11.1–11.7 not yet done | Claude, with the user's permission |
+| 2026-12-18 | 0.1.0, by voice | Windows 11 (26300) | 2560×1600 at 150 %, one display | | Light mode: stopped after a step or two, repeated clicks beside the drop-down; 15 min, about $8.36 | The user |

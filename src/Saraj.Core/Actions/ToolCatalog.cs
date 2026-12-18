@@ -121,7 +121,7 @@ public static class ToolCatalog
 
         yield return new("click", "Click a control on the screen. Aim x and y at its centre and give its visible label as target: Saraj uses Windows' list of controls to land exactly on the one with that label near your aim, and the result says what was clicked.", [
             X(), Y(),
-            new("target", "string", "The visible label of what you're clicking, as written on screen (like \"Choose your mode\", \"Light\" or \"Save\"). Leave it out only when it has no label (a blank spot, a picture).", Required: false),
+            new("target", "string", "The visible label of what you're clicking, as written on screen (like \"Choose your mode\", \"Light\" or \"Save\"). An empty string only when it has no label (a blank spot, a picture)."),
             new("button", "string", "Mouse button; left if left out.", Required: false, ["left", "right", "middle"]),
             new("clicks", "integer", "1 for a click, 2 for a double click, 3 for a triple click. 1 if left out.", Required: false),
             modifiers,

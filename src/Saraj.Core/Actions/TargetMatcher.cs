@@ -34,11 +34,22 @@ public static class TargetMatcher
     /// <summary>Roles that only show text or group others: fine to match, but a real control wins a tie.</summary>
     private static readonly HashSet<string> PlainRoles = new(StringComparer.Ordinal) { "text", "group", "pane", "custom", "image", "window", "document" };
 
+    /// <summary>Roles of controls you click to do something, as opposed to text, panes and groups.</summary>
+    private static readonly HashSet<string> ControlRoles = new(StringComparer.Ordinal)
+    {
+        "button", "checkbox", "combo box", "edit", "link", "list item", "menu item", "radio button", "slider", "spinner",
+        "split button", "tab", "tree item", "data item",
+    };
+
+    /// <summary>True for a role that is a control in its own right (a button, a list item), as UI Automation names it.</summary>
+    public static bool IsControlRole(string? role) => role is not null && ControlRoles.Contains(role);
+
     /// <summary>
     /// The best control for <paramref name="label"/> near <paramref name="aim"/>, or null when none is close enough.
-    /// <paramref name="display"/> sets the scale: reach is a share of its diagonal.
+    /// <paramref name="display"/> sets the scale: reach is a share of its diagonal. <paramref name="aimOnControl"/>:
+    /// the aim already lands on a control, so the click moves only to a match close by, never across the screen.
     /// </summary>
-    public static TargetMatch? Choose(IReadOnlyList<UiElement> candidates, string label, ScreenPoint aim, PixelRect display)
+    public static TargetMatch? Choose(IReadOnlyList<UiElement> candidates, string label, ScreenPoint aim, PixelRect display, bool aimOnControl = false)
     {
         ArgumentNullException.ThrowIfNull(candidates);
         var wanted = Normalize(label);
@@ -67,7 +78,7 @@ public static class TargetMatcher
             // Plain text is often a row's caption ("Choose your mode") beside the control the model aimed at (the
             // drop-down), so a caption only counts when the aim was close to it; real controls get the full reach.
             var distance = DistanceTo(bounds, aim);
-            if (distance > Reach(IsPlain(element) ? 1 : quality, diagonal))
+            if (distance > Reach(IsPlain(element) || aimOnControl ? 1 : quality, diagonal))
             {
                 continue;
             }

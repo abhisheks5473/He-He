@@ -17,7 +17,7 @@ public class ToolCatalogTests
         var schema = click.Parameters!.Value;
         Assert.Equal("OBJECT", schema.GetProperty("type").GetString());
         Assert.Equal("NUMBER", schema.GetProperty("properties").GetProperty("x").GetProperty("type").GetString());
-        Assert.Equal(["x", "y"], schema.GetProperty("required").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["x", "y", "target"], schema.GetProperty("required").EnumerateArray().Select(e => e.GetString()));
         Assert.Contains("0–1000 grid", schema.GetProperty("properties").GetProperty("x").GetProperty("description").GetString(), StringComparison.Ordinal);
         Assert.Equal(["left", "right", "middle"], schema.GetProperty("properties").GetProperty("button").GetProperty("enum").EnumerateArray().Select(e => e.GetString()));
     }
@@ -65,12 +65,12 @@ public class ToolCatalogTests
     }
 
     [Fact]
-    public void A_click_offers_an_optional_target_label()
+    public void A_click_asks_for_its_target_label()
     {
         var click = ToolCatalog.ForLive(CoordinateSpace.Grid1000).Single(t => t.Name == "click");
 
         var target = Assert.Single(click.Parameters, p => p.Name == "target");
-        Assert.False(target.Required);
+        Assert.True(target.Required); // the model leaves optional fields out; an empty string is allowed for unlabelled spots
         Assert.Equal("string", target.Type);
     }
 }
