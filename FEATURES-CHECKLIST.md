@@ -14,6 +14,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 
 ## Core abilities
 - [ ] C1 Voice or text task; it looks, clicks, types, scrolls and switches apps while you watch · M4–5 · Full
+  - *0.1.1, after the first real-key try: tasks stalled after a step or two, and clicks missed a Settings drop-down. Now a live task keeps going until the model calls `task_done`: each action's result follows a fresh frame, and if the model's turn ends early, Saraj reminds it to carry on (at most twice in a row without progress, never over you). Clicks carry the control's label, and Saraj lands them on that control through UI Automation. Clicks planned on an out-of-date frame are refused. Unit-tested, and checked on screen with WinForms test controls; waiting on manual tests 11.1–11.7 with your key.*
   - *M5: the "acts" half is built. With **Settings → Actions** on, both providers can click, double-click, drag, scroll, type, paste, press shortcuts, open Start menu apps, search Windows, switch virtual desktops and displays, and use UI Automation controls, with pointer moves animated so you can follow them. Off by default until review pauses and Stop arrive in M6. Waiting on manual tests 5.x, which need your key.*
   - *M4: the "looks" half is built: by voice or typing, Saraj answers questions about the live screen. Clicking, typing and switching apps come in M5. Waiting on manual tests 4.5–4.6, which need your own key.*
 - [ ] C2 Walk-me-through (teach) mode and do-it mode · M7 · Full

@@ -48,7 +48,7 @@ public static class ToolCallParser
 
     private static AgentAction ParseSaraj(string name, Args a) => name switch
     {
-        "click" => new ClickAction(a.Point("x", "y"), a.Button("button"), a.Int("clicks", 1, 1, 3), a.Modifiers("modifiers")),
+        "click" => new ClickAction(a.Point("x", "y"), a.Button("button"), a.Int("clicks", 1, 1, 3), a.Modifiers("modifiers")) { Target = Label(a.OptionalText("target")) },
         "move_pointer" => new MoveAction(a.Point("x", "y")),
         "drag" => new DragAction(a.Point("from_x", "from_y"), a.Point("to_x", "to_y"), a.Modifiers("modifiers")),
         "scroll" => new ScrollAction(a.OptionalPoint("x", "y"), a.Direction("direction"), a.Int("amount", null, 1, 50), a.Modifiers("modifiers")),
@@ -71,8 +71,14 @@ public static class ToolCallParser
         "forget" => new ForgetAction(a.Text("what")),
         "open_text_chat" => new OpenTextChatAction(a.OptionalText("topic")),
         "hand_off" => new HandOffAction(a.Text("task")),
+        "task_done" => new TaskDoneAction(a.Has("status")
+            ? a.Choice("status", "done", "need_user", "stuck") switch { "need_user" => TaskOutcome.NeedUser, "stuck" => TaskOutcome.Stuck, _ => TaskOutcome.Done }
+            : TaskOutcome.Done),
         _ => throw new ToolArgumentException($"Saraj has no tool called {name}."),
     };
+
+    /// <summary>A click's target label, trimmed; null when it's empty or too long to be a control's name.</summary>
+    private static string? Label(string? text) => string.IsNullOrWhiteSpace(text) || text.Trim().Length > 120 ? null : text.Trim();
 
     /// <summary>Claude's computer-use toolset members, in screenshot pixels.</summary>
     private static AgentAction ParseComputerMember(string name, Args a) => name switch
@@ -253,7 +259,7 @@ public static class ToolCallParser
             return value.EnumerateArray().Select(v => v.GetDouble()).ToArray();
         }
 
-        private bool Has(string name) => Get(name) is { ValueKind: not JsonValueKind.Null };
+        public bool Has(string name) => Get(name) is { ValueKind: not JsonValueKind.Null };
 
         private JsonElement? Get(string name) =>
             json.ValueKind == JsonValueKind.Object && json.TryGetProperty(name, out var value) ? value : null;

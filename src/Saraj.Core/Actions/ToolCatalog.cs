@@ -64,6 +64,19 @@ public static class ToolCatalog
         .. Overlay.OverlayTools.Names,
     ];
 
+    /// <summary>Tools that change something on the PC: calling one starts (or continues) a task on the live provider.</summary>
+    public static readonly IReadOnlySet<string> Acting = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "click", "move_pointer", "drag", "scroll", "app_zoom", "type_text", "paste_text", "press_keys", "hold_keys",
+        "launch_app", "windows_search", "switch_virtual_desktop", "ui_invoke",
+    };
+
+    /// <summary>Tools that only read the screen; they count as progress during a task but don't start one.</summary>
+    public static readonly IReadOnlySet<string> Looking = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "screenshot", "look_closer", "ui_snapshot", "get_context", "wait", "switch_display",
+    };
+
     /// <param name="act">Whether Saraj may act; without it only the looking and drawing tools are offered.</param>
     /// <param name="handOff">Whether a coding-agent command is set up for hand_off.</param>
     public static IReadOnlyList<SarajTool> ForLive(CoordinateSpace space, bool act = true, bool handOff = false) =>
@@ -106,8 +119,9 @@ public static class ToolCatalog
         ToolParameter Y(string name = "y", bool required = true) => new(name, "number", "Vertical position.", required);
         var modifiers = new ToolParameter("modifiers", "string", "Modifier keys held during the action, joined with +, like \"ctrl\" or \"ctrl+shift\".", Required: false);
 
-        yield return new("click", "Click a point on the screen. Move there, then click.", [
+        yield return new("click", "Click a control on the screen. Aim x and y at its centre and give its visible label as target: Saraj uses Windows' list of controls to land exactly on the one with that label near your aim, and the result says what was clicked.", [
             X(), Y(),
+            new("target", "string", "The visible label of what you're clicking, as written on screen (like \"Choose your mode\", \"Light\" or \"Save\"). Leave it out only when it has no label (a blank spot, a picture).", Required: false),
             new("button", "string", "Mouse button; left if left out.", Required: false, ["left", "right", "middle"]),
             new("clicks", "integer", "1 for a click, 2 for a double click, 3 for a triple click. 1 if left out.", Required: false),
             modifiers,
@@ -140,8 +154,11 @@ public static class ToolCatalog
         yield return new("screenshot", "Get a fresh frame now, instead of waiting for the next one.", [
             new("display", "integer", "Which display, 1 for the first; the one you see if left out.", Required: false),
         ]);
-        yield return new("look_closer", "Get a sharp close-up of part of the screen, to read small text. Keep using full-frame positions afterwards.", [
+        yield return new("look_closer", "Get a sharp close-up of part of the screen, to read small text. A full frame follows it; keep giving positions on the full frame.", [
             X("x0"), Y("y0"), X("x1"), Y("y1"),
+        ]);
+        yield return new("task_done", "Call when the task the user gave you is finished, or when you must stop for them (to choose, confirm or do a step themselves), or when you can't go on. Tell them the outcome aloud too. Until you call it, Saraj reminds you to carry on after each step.", [
+            new("status", "string", "done: finished. need_user: waiting for the user. stuck: you can't go on.", Choices: ["done", "need_user", "stuck"]),
         ]);
     }
 

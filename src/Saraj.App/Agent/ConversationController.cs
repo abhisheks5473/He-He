@@ -97,6 +97,13 @@ internal sealed class ConversationController : IAsyncDisposable
     private readonly UsageCoordinator meter;
     private bool mutedForBudget;
 
+    /// <summary>Keeps a live task going when the model's turn ends before it calls task_done.</summary>
+    private readonly TaskLoop task = new();
+
+    /// <summary>What Saraj said in the current turn (guarded by <see cref="transcript"/>), to tell whether it asked you something.</summary>
+    private readonly System.Text.StringBuilder turnWords = new();
+    private PauseReason lastPause;
+
     /// <summary>Frames per second while Windows battery saver is on (and Saraj is set to save battery).</summary>
     public const double BatteryFramesPerSecond = 0.5;
 
@@ -123,9 +130,29 @@ internal sealed class ConversationController : IAsyncDisposable
         answerTimer = new Timer(_ => board.Remove(OverlayBoard.AnswerId), null, Timeout.Infinite, Timeout.Infinite);
         actions.Activity += (_, activity) => Publish(activity.Text, problem: activity.IsProblem);
         actions.Reviews.Changed += (_, review) => OnReviewChanged(review);
-        actions.Arbiter.Changed += (_, _) => Publish(null);
+        actions.TaskDone += (_, outcome) =>
+        {
+            task.End();
+            Publish(outcome switch { TaskOutcome.NeedUser => "Waiting for you.", TaskOutcome.Stuck => "Saraj couldn't finish that.", _ => "Done." });
+        };
+        actions.Arbiter.Changed += (_, reason) =>
+        {
+            // Continue after you took over the mouse or keyboard: the model is told, since nothing else would wake it.
+            if (reason != PauseReason.None)
+            {
+                lastPause = reason;
+            }
+            else if (lastPause == PauseReason.YourInput)
+            {
+                lastPause = PauseReason.None;
+                task.Continued(clock.Elapsed);
+            }
+
+            Publish(null);
+        };
         actions.Arbiter.StopRequested += (_, why) =>
         {
+            task.End();
             Interlocked.Exchange(ref claudeStop, new CancellationTokenSource()).Cancel();
             Publish($"Stopped ({why}).");
         };
@@ -133,6 +160,7 @@ internal sealed class ConversationController : IAsyncDisposable
         {
             actions.Arbiter.Tick(clock.Elapsed);
             UpdateBadge();
+            CheckTask();
         }, null, 250, 250);
         voice.Snap += (_, _) => actions.Reviews.Approve("with a snap", deliberate: false);
         geminiEndpoint = new GeminiKeyEndpoint(() => ReadKey(SecretKind.GeminiApiKey), Http);
@@ -244,6 +272,7 @@ internal sealed class ConversationController : IAsyncDisposable
 
         await voice.EnsureSpeakerAsync();
         latency.UserFinished(clock.Elapsed);
+        task.UserSpoke(clock.Elapsed);
         session.SendText(text);
         ResetQuietTimer();
         Publish("Thinking…");
@@ -759,6 +788,7 @@ internal sealed class ConversationController : IAsyncDisposable
     /// <summary>Stops any action in progress (live or turn-based) and releases held keys and buttons.</summary>
     private void StopActing(string why)
     {
+        task.End();
         actions.StopAll(why);
         var old = Interlocked.Exchange(ref claudeStop, new CancellationTokenSource());
         old.Cancel();
@@ -766,9 +796,74 @@ internal sealed class ConversationController : IAsyncDisposable
 
     private async Task RunToolCallAsync(GeminiLiveSession session, ToolCall call)
     {
-        var result = await actions.RunLiveAsync(call, session.SendFrame);
-        session.SendToolResult(result);
-        ResetQuietTimer();
+        try
+        {
+            var result = await actions.RunLiveAsync(call, session.SendFrame);
+            session.SendToolResult(result);
+        }
+        catch (Exception ex)
+        {
+            // Every call gets an answer, or the model would wait for it forever (and so would the task loop).
+            Log.Error($"Tool call {call.Name} failed unexpectedly.", ex);
+            session.SendToolResult(new ToolResult(call.Id, call.Name, new Dictionary<string, object?> { ["ok"] = false, ["result"] = "Saraj hit an error doing that. Try another way." }));
+        }
+        finally
+        {
+            task.ResultSent(clock.Elapsed);
+            ResetQuietTimer();
+        }
+    }
+
+    /// <summary>Every quarter second: remind the model to carry on if a task went quiet before task_done.</summary>
+    private void CheckTask()
+    {
+        var session = live;
+        if (session is not { State: LiveSessionState.Live })
+        {
+            return;
+        }
+
+        var blocked = voice.IsPlaying || voice.IsSpeaking || locked || actions.Arbiter.Paused != PauseReason.None
+            || actions.Reviews.Pending is not null || meter.Watcher.Pending is not null;
+        switch (task.Check(clock.Elapsed, blocked))
+        {
+            case TaskLoopStep.Nudge:
+                _ = RemindAsync(session, TaskLoop.NudgeText, "Carrying on with the task…");
+                break;
+            case TaskLoopStep.Resume:
+                _ = RemindAsync(session, TaskLoop.ContinueText, "Carrying on…");
+                break;
+            case TaskLoopStep.GiveUpNoProgress:
+                Log.Info("Task: the model took no step after two reminders; stopped reminding it.");
+                Publish("Saraj stopped prompting itself to carry on. If the task isn't finished, tell it what to do next.");
+                break;
+            case TaskLoopStep.GiveUpTooLong:
+                Log.Info($"Task: {TaskLoop.MaxSteps} steps reached; stopped reminding the model.");
+                Publish($"Saraj paused after {TaskLoop.MaxSteps} steps. Say \"carry on\" if you want it to keep going.");
+                break;
+        }
+    }
+
+    /// <summary>Sends a fresh frame, then the reminder, so the model's next step starts from the screen as it is.</summary>
+    private async Task RemindAsync(GeminiLiveSession session, string text, string newStatus)
+    {
+        try
+        {
+            await actions.SendFreshFrameAsync(settle: false, CancellationToken.None);
+            if (!ReferenceEquals(live, session) || !task.Active)
+            {
+                return;
+            }
+
+            session.SendText(text);
+            Log.Info("Task: reminded the model to carry on.");
+            Publish(newStatus);
+            ResetQuietTimer();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+        {
+            Log.Warn($"Couldn't remind the model to carry on: {ex.Message}");
+        }
     }
 
     private void OnAudioCaptured(object? sender, byte[] pcm)
@@ -856,6 +951,7 @@ internal sealed class ConversationController : IAsyncDisposable
 
     private void OnReplyAudio(object? sender, AudioChunk chunk)
     {
+        task.ModelActive();
         NoteReplyStarted();
         if (settings().Voice.Replies != ReplyStyle.TextOnly)
         {
@@ -870,6 +966,15 @@ internal sealed class ConversationController : IAsyncDisposable
         lock (transcript)
         {
             transcript.Add(piece);
+            if (piece.Speaker == Speaker.Saraj)
+            {
+                turnWords.Append(piece.Text);
+            }
+        }
+
+        if (piece.Speaker == Speaker.Saraj)
+        {
+            task.ModelActive();
         }
 
         if (piece.Speaker == Speaker.Saraj && !voice.HasSpeaker)
@@ -879,6 +984,7 @@ internal sealed class ConversationController : IAsyncDisposable
 
         if (piece.Speaker == Speaker.User)
         {
+            task.UserSpoke(clock.Elapsed);
             HandleSpokenControl();
         }
         else
@@ -904,16 +1010,22 @@ internal sealed class ConversationController : IAsyncDisposable
         lock (transcript)
         {
             transcript.EndTurn();
+            turnWords.Clear();
         }
     }
 
     private void OnTurnComplete(object? sender, EventArgs e)
     {
         meter.LiveTurnEnded();
+        string said;
         lock (transcript)
         {
             transcript.EndTurn();
+            said = turnWords.ToString();
+            turnWords.Clear();
         }
+
+        task.TurnComplete(clock.Elapsed, said);
 
         // The floating answer stays a little while after the reply ends.
         if (board.Items.Any(i => i.Id == OverlayBoard.AnswerId))
@@ -928,7 +1040,9 @@ internal sealed class ConversationController : IAsyncDisposable
     {
         if (sender is GeminiLiveSession session)
         {
-            // Runs in the background; the executor takes the calls one at a time, in order.
+            task.ToolCalled(ToolCatalog.Acting.Contains(call.Name), ToolCatalog.Looking.Contains(call.Name));
+
+            // Runs in the background; actions and looks take turns, in the order they came.
             _ = RunToolCallAsync(session, call);
         }
     }
@@ -969,6 +1083,7 @@ internal sealed class ConversationController : IAsyncDisposable
 
         quietTimer.Change(Timeout.Infinite, Timeout.Infinite);
         StopActing("the session ended");
+        task.Reset();
         StopHooks();
         latency.Cancel();
         ClearPreRoll();

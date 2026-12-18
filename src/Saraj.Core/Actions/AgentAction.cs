@@ -54,7 +54,19 @@ public abstract record AgentAction
 /// <summary>Clicks <see cref="Count"/> times; at the pointer's current place when <see cref="At"/> is null.</summary>
 public sealed record ClickAction(ScreenPoint? At, MouseButton Button, int Count, KeyModifiers Modifiers) : AgentAction
 {
-    public override string Describe() => $"{Button} click x{Count}{(At is { } p ? $" at {p}" : " at the pointer")}{Mods(Modifiers)}";
+    /// <summary>The visible label of what the model means to click ("Light"); Saraj lands the click on that control.</summary>
+    public string? Target { get; init; }
+
+    /// <summary>
+    /// Click only if a control matching <see cref="Target"/> is found: set when the aim may be out of date because the
+    /// screen changed after the model planned the click.
+    /// </summary>
+    public bool MustMatchTarget { get; init; }
+
+    /// <summary>Set by Saraj when it found the control named by <see cref="Target"/>; <see cref="At"/> is then on it.</summary>
+    public TargetMatch? Landed { get; init; }
+
+    public override string Describe() => $"{Button} click x{Count}{(At is { } p ? $" at {p}" : " at the pointer")}{(Target is null ? "" : " on a named control")}{Mods(Modifiers)}";
 
     internal static string Mods(KeyModifiers modifiers) => modifiers == KeyModifiers.None ? "" : $" with {modifiers}";
 }

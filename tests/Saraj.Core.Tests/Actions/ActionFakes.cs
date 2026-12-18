@@ -95,7 +95,16 @@ internal sealed class FakeDesktop(List<string> log) : IDesktopServices
 
     public bool Settles { get; set; } = true;
 
+    /// <summary>What UI Automation "finds" for a named click.</summary>
+    public List<UiElement> Named { get; } = [];
+
     public TargetInfo AtPoint(ScreenPoint point) => TargetAt?.Invoke(point) ?? Target;
+
+    public Task<IReadOnlyList<UiElement>> FindNamedAsync(string label, ScreenPoint near, CancellationToken cancellationToken)
+    {
+        log.Add($"find named near {near.X},{near.Y}");
+        return Task.FromResult<IReadOnlyList<UiElement>>(Named);
+    }
 
     public TargetInfo FocusForKeys()
     {

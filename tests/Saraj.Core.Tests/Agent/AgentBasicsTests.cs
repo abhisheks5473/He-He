@@ -65,6 +65,21 @@ public class StandingInstructionsTests
         Assert.DoesNotContain("cannot click", text, StringComparison.Ordinal);
         Assert.Contains("use your tools", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Acting_instructions_keep_the_model_going_and_ask_for_click_labels()
+    {
+        var text = StandingInstructions.Build(StandingInstructions.Abilities.Act, null, Now);
+
+        Assert.Contains("keep going step by step on your own", text, StringComparison.Ordinal);
+        Assert.Contains("call task_done", text, StringComparison.Ordinal);
+        Assert.Contains("always give target", text, StringComparison.Ordinal);
+        Assert.Contains("(Saraj, automatic)", text, StringComparison.Ordinal);
+
+        // A frame never starts a reply, so the model must not be told to wait for one.
+        Assert.DoesNotContain("check the next frame", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("task_done", StandingInstructions.Build(StandingInstructions.Abilities.SeeAndTalk, null, Now), StringComparison.Ordinal);
+    }
 }
 
 public class EchoGateTests

@@ -35,7 +35,6 @@ public sealed class CaptureSettings
     /// <summary>Windows whose title contains any of these are painted over too.</summary>
     public List<string> BlockedTitles { get; set; } = [];
 
-    /// <summary>Brings every value into its allowed range, for settings edited by hand.</summary>
     /// <summary>These settings with at most <paramref name="framesPerSecond"/> frames a second (for battery saver). The lists are shared, not copied.</summary>
     public CaptureSettings WithAtMost(double framesPerSecond)
     {
@@ -49,6 +48,7 @@ public sealed class CaptureSettings
         return copy;
     }
 
+    /// <summary>Brings every value into its allowed range, for settings edited by hand.</summary>
     public CaptureSettings Normalize()
     {
         FramesPerSecond = double.IsFinite(FramesPerSecond)

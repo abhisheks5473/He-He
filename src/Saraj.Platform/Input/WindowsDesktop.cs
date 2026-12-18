@@ -127,6 +127,43 @@ public sealed class WindowsDesktop : IDesktopServices, IDisposable
     public Task<string> InvokeAsync(string elementId, UiVerb verb, string? value, CancellationToken cancellationToken) =>
         automation.InvokeAsync(elementId, verb, value, cancellationToken);
 
+    public Task<IReadOnlyList<UiElement>> FindNamedAsync(string label, ScreenPoint near, CancellationToken cancellationToken) =>
+        automation.FindNamedAsync(WindowsAround(near), label, cancellationToken);
+
+    /// <summary>
+    /// Where a named control near a point could be: the window under it, other windows of the same app close by (menus
+    /// and drop-down lists open as windows of their own), and the active window. Saraj's panel and drawings, which the
+    /// model never sees, are left out.
+    /// </summary>
+    private static List<IntPtr> WindowsAround(ScreenPoint point)
+    {
+        const int Margin = 400;
+        var windows = WindowList.Snapshot().Where(w => !(WindowList.IsOwnWindow(w) && (w.ExcludedFromCapture || w.SeeThrough))).ToList();
+        var result = new List<IntPtr>();
+        var under = windows.FirstOrDefault(w => w.Bounds.Contains(point.X, point.Y));
+        if (under is not null)
+        {
+            result.Add(under.Handle);
+            var near = new PixelRect(point.X - Margin, point.Y - Margin, Margin * 2, Margin * 2);
+            result.AddRange(windows
+                .Where(w => w.ProcessId == under.ProcessId && w.Handle != under.Handle && Overlaps(w.Bounds, near))
+                .Take(3)
+                .Select(w => w.Handle));
+        }
+
+        // The active window, or the one you used before Saraj's panel took the keyboard.
+        var foreground = NativeMethods.GetForegroundWindow();
+        var active = windows.Any(w => w.Handle == foreground) ? foreground : WorkingWindow();
+        if (active != IntPtr.Zero && !result.Contains(active))
+        {
+            result.Add(active);
+        }
+
+        return result;
+    }
+
+    private static bool Overlaps(PixelRect a, PixelRect b) => a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom;
+
     public async Task<DesktopContext> ContextAsync(CancellationToken cancellationToken)
     {
         var window = WorkingWindow();

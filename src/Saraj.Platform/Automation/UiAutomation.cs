@@ -20,8 +20,14 @@ public sealed class UiAutomation : IDisposable
     /// <summary>Most controls listed in one snapshot.</summary>
     public const int MaxElements = 150;
 
+    /// <summary>Most candidates read for one named click.</summary>
+    private const int MaxCandidates = 300;
+
     private static readonly TimeSpan SnapshotLimit = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan CallLimit = TimeSpan.FromSeconds(3);
+
+    /// <summary>How long a named click may spend looking for its control before clicking where the model aimed.</summary>
+    private static readonly TimeSpan FindLimit = TimeSpan.FromSeconds(1.5);
 
     private static readonly ControlType[] Interesting =
     [
@@ -51,6 +57,24 @@ public sealed class UiAutomation : IDisposable
         catch (TimeoutException)
         {
             throw new DesktopActionException($"{app} took too long to list its controls. Work from the frame instead.");
+        }
+    }
+
+    /// <summary>
+    /// Controls on screen in <paramref name="windows"/> whose name matches <paramref name="label"/> exactly (any case),
+    /// or failing that, contains one of its words. Returns what it found in time; a slow app gives an empty list, never an error.
+    /// </summary>
+    public async Task<IReadOnlyList<UiElement>> FindNamedAsync(IReadOnlyList<IntPtr> windows, string label, CancellationToken cancellationToken)
+    {
+        var work = Task.Run(() => FindNamed(windows, label), CancellationToken.None);
+        try
+        {
+            return await work.WaitAsync(FindLimit, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            Log.Info("UI Automation was too slow to find a click's target.");
+            return [];
         }
     }
 
@@ -213,6 +237,73 @@ public sealed class UiAutomation : IDisposable
         }
 
         return new UiSnapshot(app, title, elements, found.Length);
+    }
+
+    private List<UiElement> FindNamed(IReadOnlyList<IntPtr> windows, string label)
+    {
+        var name = automation.PropertyLibrary.Element.Name;
+        var onScreen = new PropertyCondition(automation.PropertyLibrary.Element.IsOffscreen, false);
+        var bare = TargetMatcher.StripKind(TargetMatcher.Normalize(label));
+        var names = new[] { label.Trim(), bare }.Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (names.Length == 0)
+        {
+            return [];
+        }
+
+        var exact = new AndCondition(onScreen, names.Length == 1
+            ? new PropertyCondition(name, names[0], PropertyConditionFlags.IgnoreCase)
+            : new OrCondition(names.Select(n => (ConditionBase)new PropertyCondition(name, n, PropertyConditionFlags.IgnoreCase)).ToArray()));
+
+        // Words of three letters or more, longest first; a name containing any of them is a candidate.
+        var words = bare.Split(' ').Where(w => w.Length >= 3).Distinct(StringComparer.Ordinal).OrderByDescending(w => w.Length).Take(4).ToArray();
+        ConditionBase? partial = words.Length == 0
+            ? null
+            : new AndCondition(onScreen, words.Length == 1
+                ? new PropertyCondition(name, words[0], PropertyConditionFlags.IgnoreCase | PropertyConditionFlags.MatchSubstring)
+                : new OrCondition(words.Select(w => (ConditionBase)new PropertyCondition(name, w, PropertyConditionFlags.IgnoreCase | PropertyConditionFlags.MatchSubstring)).ToArray()));
+
+        var roots = windows.Distinct().Select(w => Safe(() => automation.FromHandle(w), null)).OfType<AutomationElement>().ToList();
+        var found = Collect(roots, exact);
+        if (found.Count == 0 && partial is not null)
+        {
+            found = Collect(roots, partial);
+        }
+
+        return found;
+    }
+
+    private static List<UiElement> Collect(List<AutomationElement> roots, ConditionBase condition)
+    {
+        var elements = new List<UiElement>();
+        foreach (var root in roots)
+        {
+            foreach (var element in Safe(() => root.FindAll(TreeScope.Descendants, condition), []))
+            {
+                if (elements.Count >= MaxCandidates)
+                {
+                    return elements;
+                }
+
+                var bounds = Safe(() => element.BoundingRectangle, default);
+                if (bounds.Width <= 0 || bounds.Height <= 0)
+                {
+                    continue;
+                }
+
+                var type = Safe(() => element.ControlType, ControlType.Unknown);
+                elements.Add(new UiElement(
+                    "",
+                    Role(type),
+                    (Safe(() => element.Name, null) ?? "").Trim(),
+                    null,
+                    new PixelRect(bounds.X, bounds.Y, bounds.Width, bounds.Height),
+                    Safe(() => element.IsEnabled, true),
+                    false,
+                    Verbs(type)));
+            }
+        }
+
+        return elements;
     }
 
     private static string Invoke(AutomationElement element, string id, UiVerb verb, string? value)

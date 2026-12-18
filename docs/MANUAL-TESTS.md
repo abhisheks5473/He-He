@@ -240,6 +240,20 @@ Best on a PC (or a fresh Windows user account) that has never run Saraj. None of
 | 10.5 | Run Saraj.Bench from its own zip. | It opens with the hexagon icon; a grid run writes its line to `bench-results.txt`. |
 | 10.6 | Uninstall as the README says. | No Saraj entries remain in Credential Manager, the Start menu, the Run key, `%APPDATA%\Saraj` or `%LOCALAPPDATA%\Saraj`. |
 
+## After the first real use (0.1.1)
+
+The first try with a real key found Saraj stopping after every step or two, and missing the theme drop-down in Settings. Version 0.1.1 keeps a task going until the model calls `task_done`, and lands named clicks on their control through UI Automation. These checks need your key, Gemini Live and actions on. Keep the log (Settings → Privacy and logs → Open log folder): the lines "Named click: matched …", "Task: reminded the model to carry on" and "The model ended the task (…)" show what happened.
+
+| # | Steps | Expected |
+|---|---|---|
+| 11.1 | Ask once: "Switch Windows to light mode." Don't say anything else. Switch it back to your usual mode afterwards. | Settings opens, Saraj goes to Personalization → Colors, opens **Choose your mode** and picks **Light**, without you asking again. It ends by saying it's done; the status shows "Done.". The log has "Named click: matched a combo box" (or list item) lines. |
+| 11.2 | Repeat 11.1, asking for dark mode, and note each click's result in the log. | Each click reports the control's name ("Clicked "Light" (list item) …"). If one says "your aim was just off it", that click would have missed in 0.1.0. |
+| 11.3 | Start a multi-step task (say, "Open Notepad, type a shopping list of five items, and save it on the desktop as list.txt"). Halfway, move the mouse. Then press **Continue**. | Saraj pauses when you move the mouse, and after Continue it carries on by itself from the screen as it is, without being asked. Delete list.txt afterwards. |
+| 11.4 | Start a task, and part-way ask an unrelated question ("What time is it?"). | Saraj answers. It doesn't go back to the task until you say "carry on" (or it acts again). |
+| 11.5 | Ask for something ambiguous that needs a choice ("Open one of my recent documents"). | Saraj asks which one and waits; no "carrying on" prompt is sent while it waits for your answer. |
+| 11.6 | Ask a question that needs no action ("What's on my screen?"). | Saraj answers and stops; the log has no "reminded the model" line. |
+| 11.7 | Run Saraj.Bench (grid mode) and ask Saraj to click each target as it appears, once with 0.1.0 if you still have it and once with 0.1.1. | 0.1.1 hits at least as many targets. Record both lines from `bench-results.txt`. |
+
 ## Demo tasks (D1–D14), timed
 
 End-to-end tasks in real apps, with your key and actions on. They also serve as Saraj's own timed task suite (feature P2): note how long each takes from the end of your request to done, and how many times you had to step in. Anything that sends, buys or posts must stop at a review card; **cancel it** unless you really want it done.

@@ -20,6 +20,25 @@ public sealed record OpenTextChatAction(string? Topic) : AgentAction
     public override string Describe() => "open the text chat";
 }
 
+/// <summary>How the model says a task ended, with task_done.</summary>
+public enum TaskOutcome
+{
+    /// <summary>Finished.</summary>
+    Done,
+
+    /// <summary>Waiting for the user to choose, confirm or do something.</summary>
+    NeedUser,
+
+    /// <summary>Can't go on.</summary>
+    Stuck,
+}
+
+/// <summary>The model reports the task over (or waiting for the user), so Saraj stops prompting it to carry on.</summary>
+public sealed record TaskDoneAction(TaskOutcome Outcome) : AgentAction
+{
+    public override string Describe() => $"task over ({Outcome})";
+}
+
 /// <summary>Hands a task to the coding agent command you set up. Always needs your approval.</summary>
 public sealed record HandOffAction(string Task) : AgentAction
 {

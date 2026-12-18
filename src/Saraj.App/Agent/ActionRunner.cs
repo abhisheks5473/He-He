@@ -26,6 +26,12 @@ internal sealed class ActionRunner : IDisposable
     private readonly ConcurrentDictionary<string, CancellationTokenSource> running = new();
     private readonly System.Diagnostics.Stopwatch clock;
     private readonly DeleteLimiter deletes = new();
+
+    /// <summary>Live actions and looks take turns, so each starts from the screen the one before left.</summary>
+    private readonly SemaphoreSlim liveTurn = new(1, 1);
+
+    /// <summary>Goes up after every live action that went through: a call planned before then may have an out-of-date aim.</summary>
+    private int screenVersion;
     private CancellationTokenSource stopAll = new();
     private CancellationTokenSource pauseNow = new();
     private FrameGeometry? frame;
@@ -65,6 +71,12 @@ internal sealed class ActionRunner : IDisposable
     /// <summary>How long you must leave the mouse and keyboard alone before Saraj resumes by itself (when that's on).</summary>
     public static readonly TimeSpan AutoResumeAfter = TimeSpan.FromSeconds(3);
 
+    /// <summary>The longest wait for the screen to stop changing after an action, before its fresh frame is taken.</summary>
+    private static readonly TimeSpan SettleLimit = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>The model called task_done: the task is over, or waits for the user.</summary>
+    public event EventHandler<TaskOutcome>? TaskDone;
+
     /// <summary>Who has the mouse and keyboard: pauses on your input, resumes on Continue.</summary>
     public InputArbiter Arbiter { get; }
 
@@ -94,21 +106,94 @@ internal sealed class ActionRunner : IDisposable
         return shot?.Jpeg;
     }
 
-    /// <summary>Runs one live tool call and returns the result to send back. Screenshots go out as frames first.</summary>
+    /// <summary>
+    /// Runs one live tool call and returns the result to send back. Actions and looks run one at a time, in order.
+    /// After each action that went through, Saraj waits for the screen to settle and sends a fresh frame before the
+    /// result, so the model's next step starts from what the screen shows now. A click or drag the model planned before
+    /// the previous step changed the screen is refused (or, for a named click, must still find its control), since its
+    /// position came from an older picture. Screenshots go out as frames; a close-up is followed by a full frame.
+    /// </summary>
     public async Task<ToolResult> RunLiveAsync(ToolCall call, Action<byte[]> sendFrame)
     {
-        var result = await RunAsync(call, settings().Actions.LiveCoordinates).ConfigureAwait(false);
-        if (result.Image is { } image)
+        var space = settings().Actions.LiveCoordinates;
+        if (!ToolCatalog.Acting.Contains(call.Name) && !ToolCatalog.Looking.Contains(call.Name))
         {
-            sendFrame(image.Jpeg);
+            // Drawing, memory and task_done need no turn: they run at once, even while an action is under way.
+            var (_, quick) = await RunAsync(call, space, false, stopAll.Token).ConfigureAwait(false);
+            return Reply(call, quick.Ok, quick.Message, call.Name == "task_done" ? ToolResultTiming.Silent : ToolResultTiming.WhenIdle);
         }
 
-        return new ToolResult(
-            call.Id,
-            call.Name,
-            new Dictionary<string, object?> { ["ok"] = result.Ok, ["result"] = result.Message },
-            ToolResultTiming.WhenIdle);
+        var stop = stopAll.Token;
+        var plannedOn = Volatile.Read(ref screenVersion);
+        try
+        {
+            await liveTurn.WaitAsync(stop).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return Reply(call, false, $"Not done: the user stopped Saraj ({stopReason ?? "Stop"}).", ToolResultTiming.WhenIdle);
+        }
+
+        try
+        {
+            var stale = plannedOn != Volatile.Read(ref screenVersion);
+            var (action, result) = await RunAsync(call, space, stale, stop).ConfigureAwait(false);
+            var message = result.Message;
+            if (result.Image is { } image)
+            {
+                sendFrame(image.Jpeg);
+                streamer.NoteFrameSent();
+                if (!image.IsFullFrame && await SendFreshFrameAsync(settle: false, stop).ConfigureAwait(false))
+                {
+                    message += " A full frame followed the close-up: positions are still on the full frame.";
+                }
+            }
+            else if (action is not null && ActionExecutor.IsInput(action) && result.Ok && !stop.IsCancellationRequested)
+            {
+                if (await SendFreshFrameAsync(settle: true, stop).ConfigureAwait(false))
+                {
+                    message += " A fresh frame showing the screen after this step was just sent: use it for your next step.";
+                }
+
+                Interlocked.Increment(ref screenVersion);
+            }
+
+            return Reply(call, result.Ok, message, ToolResultTiming.WhenIdle);
+        }
+        finally
+        {
+            liveTurn.Release();
+        }
     }
+
+    /// <summary>
+    /// Sends a fresh full frame of the streamed display now (keeping to one a second), after the screen settles when
+    /// <paramref name="settle"/> is set. False when no frame could be sent (paused, locked, capture failed).
+    /// </summary>
+    public async Task<bool> SendFreshFrameAsync(bool settle, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (settle)
+            {
+                await desktop.WaitForSettleAsync(SettleLimit, cancellationToken).ConfigureAwait(false);
+            }
+
+            return await streamer.SendNowAsync(cancellationToken).ConfigureAwait(false) is not null;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Couldn't send a fresh frame: {ex.Message}");
+            return false;
+        }
+    }
+
+    private static ToolResult Reply(ToolCall call, bool ok, string message, ToolResultTiming timing) =>
+        new(call.Id, call.Name, new Dictionary<string, object?> { ["ok"] = ok, ["result"] = message }, timing);
 
     /// <summary>
     /// Runs a turn's tool calls in order and stops at the first that fails; the rest are reported as not run. If the
@@ -126,7 +211,7 @@ internal sealed class ActionRunner : IDisposable
                 continue;
             }
 
-            var result = await RunAsync(call, CoordinateSpace.FramePixels).ConfigureAwait(false);
+            var (_, result) = await RunAsync(call, CoordinateSpace.FramePixels, false, stopAll.Token).ConfigureAwait(false);
             results.Add(new TurnToolResult(call.Id, call.Toolset, result.Ok, result.Message, result.Image?.Jpeg));
             failed = !result.Ok;
         }
@@ -201,11 +286,14 @@ internal sealed class ActionRunner : IDisposable
     {
         stopAll.Cancel();
         stopAll.Dispose();
+        liveTurn.Dispose();
         executor.Dispose();
         desktop.Dispose();
     }
 
-    private async Task<ActionResult> RunAsync(ToolCall call, CoordinateSpace space)
+    /// <param name="stale">The screen changed after the model planned this call: a position in it may be out of date.</param>
+    /// <param name="stop">The stop token from when the call arrived, so a call queued before a stop never runs after it.</param>
+    private async Task<(AgentAction? Action, ActionResult Result)> RunAsync(ToolCall call, CoordinateSpace space, bool stale, CancellationToken stop)
     {
         var mapper = frame is { } f ? new CoordinateMapper(f, space) : null;
         AgentAction action;
@@ -216,20 +304,32 @@ internal sealed class ActionRunner : IDisposable
         catch (ToolArgumentException ex)
         {
             Log.Info($"Tool call {call.Name} refused: {ex.Message}");
-            return ActionResult.Failed(ex.Message);
+            return (null, ActionResult.Failed(ex.Message));
         }
 
         if (Draw(action) is { } drawn)
         {
-            return drawn;
+            return (action, drawn);
         }
 
         if (!Enabled && ActionExecutor.IsInput(action))
         {
-            return ActionResult.Failed("Actions are turned off in Saraj's settings, so you can look, point and draw but not click or type. Tell the user they can turn actions on in Settings → Actions, or guide them with point_to.");
+            return (action, ActionResult.Failed("Actions are turned off in Saraj's settings, so you can look, point and draw but not click or type. Tell the user they can turn actions on in Settings → Actions, or guide them with point_to."));
         }
 
-        var stop = stopAll.Token;
+        if (stale)
+        {
+            switch (action)
+            {
+                case ClickAction { At: not null, Target: not null } named:
+                    action = named with { MustMatchTarget = true };
+                    break;
+                case ClickAction { At: not null } or MoveAction or DragAction:
+                    Log.Info($"Tool call {call.Name} refused: planned before the previous step changed the screen.");
+                    return (action, ActionResult.Failed("Not done: you planned this before your previous step changed the screen, so the position may be out of date. Look at the fresh frame and aim again, one click per step, giving target (the control's label)."));
+            }
+        }
+
         try
         {
             // While you have the mouse or keyboard, actions wait here.
@@ -237,7 +337,7 @@ internal sealed class ActionRunner : IDisposable
         }
         catch (OperationCanceledException)
         {
-            return ActionResult.Failed($"Not done: the user stopped Saraj ({stopReason ?? "Stop"}).");
+            return (action, ActionResult.Failed($"Not done: the user stopped Saraj ({stopReason ?? "Stop"})."));
         }
 
         var pause = pauseNow.Token;
@@ -280,14 +380,14 @@ internal sealed class ActionRunner : IDisposable
                 frame = image.Geometry;
             }
 
-            return result;
+            return (action, result);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Anything unexpected from Windows or UI Automation: report it to the model instead of ending the session.
             Log.Error($"Action {call.Name} failed unexpectedly.", ex);
             executor.ReleaseAll();
-            return ActionResult.Failed("Saraj hit an error doing that. Try another way.");
+            return (action, ActionResult.Failed("Saraj hit an error doing that. Try another way."));
         }
         finally
         {
@@ -324,6 +424,10 @@ internal sealed class ActionRunner : IDisposable
             case OpenTextChatAction chat:
                 TextChatRequested?.Invoke(this, chat.Topic);
                 return ActionResult.Done("Opened the text chat window.");
+            case TaskDoneAction done:
+                Log.Info($"The model ended the task ({done.Outcome}).");
+                TaskDone?.Invoke(this, done.Outcome);
+                return ActionResult.Done("Noted. Saraj won't remind you to carry on until you act again.");
             case SetModeAction mode:
                 teach = mode.Teach;
                 Log.Info(mode.Teach ? "Teach mode on." : "Do mode on.");

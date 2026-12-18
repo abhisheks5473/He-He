@@ -140,6 +140,14 @@ public interface IDesktopServices
 
     Task<UiSnapshot> SnapshotAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Controls whose name may match <paramref name="label"/>, with their screen bounds, in the window under
+    /// <paramref name="near"/> and the windows around it (menus and drop-down lists often open as their own windows).
+    /// Empty when UI Automation can't tell in time; <see cref="TargetMatcher"/> picks among them.
+    /// </summary>
+    Task<IReadOnlyList<UiElement>> FindNamedAsync(string label, ScreenPoint near, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<UiElement>>([]);
+
     /// <summary>Acts on a control from the last snapshot. Returns what happened, for the model.</summary>
     Task<string> InvokeAsync(string elementId, UiVerb verb, string? value, CancellationToken cancellationToken);
 

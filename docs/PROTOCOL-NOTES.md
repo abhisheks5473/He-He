@@ -52,6 +52,18 @@ Unknown top-level keys go to the debug log by name only, so a new message type c
 | Positions | The descriptions tell the model positions are on a 0–1000 grid over the latest frame (or frame pixels, by setting) | *Assumed*; not measured without a key |
 | Cancellations | `toolCallCancellation` stops the matching calls; an `interrupted` reply also stops everything Saraj is doing | As before |
 
+### Keeping a task going (0.1.1, after the first real use)
+
+The first real session showed that the live model replies only when something arrives: your audio, `realtimeInput.text`, or a `toolResponse`. A new video frame never starts a reply. Saraj 0.1.0 told the model to "check the next frame before the next step", so it ended its turn after each step and waited for a prompt that never came.
+
+| Detail | What Saraj does | Status |
+|---|---|---|
+| Fresh frame per step | Actions and looks run one at a time. After each action that went through, Saraj waits up to 1.5 s for the screen to settle, then sends a full frame (keeping at least a second between frames), and only then the `toolResponse`. A close-up is followed by a full frame too. | The frame and the response travel in order on the socket. That the model takes in the frame before it replies to the response is *assumed* |
+| Reminders | When the model's turn ends during a task and nothing is running, Saraj waits 1.5 s (4 s if the last result went back after the turn ended), sends a fresh frame, then a `realtimeInput.text` starting "(Saraj, automatic)" that asks for the next step. There are at most two reminders in a row without a tool call, and none while Saraj's reply is still playing, while you're talking or have the mouse, after you spoke mid-task (until the model acts again), or after a turn ending in a question. | Built and unit-tested; not yet run against the real model |
+| `task_done` | A new tool with `status` `done`, `need_user` or `stuck`. Its result is sent `SILENT`, so it doesn't start another reply. It ends the reminders. | As above |
+| Named clicks | `click` takes an optional `target`, the control's visible label. Saraj searches UI Automation in the window under the aim, that app's nearby popup windows and the active window. It looks for an exact name first (any case), then names containing a word of the label, and moves the click onto the best match within reach. Reach is a fifth of the display diagonal for an exact name, less for weaker matches, and plain text only counts close to the aim. Safety rules judge the control the click lands on. | Checked on screen against WinForms test controls, including a drop-down list; not yet with Windows Settings |
+| Stale aims | A click, move or drag planned before the previous action changed the screen is refused. A named click is kept only if its label still matches near the aim. Scrolls and zooms are exempt. | Unit-tested |
+
 ## Claude (turn-based)
 
 Built on the official Anthropic C# SDK (package `Anthropic` 13.22.0, Apache-2.0), so its wire format is the SDK's job. What Saraj relies on:

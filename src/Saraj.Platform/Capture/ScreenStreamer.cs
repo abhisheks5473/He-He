@@ -207,6 +207,59 @@ public sealed class ScreenStreamer : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Captures the display Saraj streams and sends it now as the next frame (through <see cref="FrameSent"/>), so the
+    /// model sees what an action did without waiting for the next tick. Keeps to the provider's limit of one frame a
+    /// second: waits first if the last frame went out less than a second ago. Null while paused or if no frame came.
+    /// </summary>
+    public async Task<SentFrame?> SendNowAsync(CancellationToken cancellationToken)
+    {
+        if (paused != PauseReasons.None)
+        {
+            return null;
+        }
+
+        var s = settings();
+        var (display, reason) = ChooseDisplay(s);
+        SentFrame? frame;
+        await captureGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var remaining = UntilNextFrameSlot();
+            if (remaining > TimeSpan.Zero)
+            {
+                await Task.Delay(remaining, cancellationToken).ConfigureAwait(false);
+            }
+
+            device ??= CaptureInterop.CreateDevice();
+            using var once = new MonitorCapture(display.Handle, device);
+            if (!await once.WaitForFrameAsync(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            frame = await ProcessAsync(once, display, reason, s, ChangePolicy.AlwaysAndCount).ConfigureAwait(false);
+            if (frame is not null)
+            {
+                Interlocked.Exchange(ref lastSentAt, Stopwatch.GetTimestamp());
+            }
+        }
+        finally
+        {
+            captureGate.Release();
+        }
+
+        if (frame is not null)
+        {
+            FrameSent?.Invoke(this, frame);
+        }
+
+        return frame;
+    }
+
+    /// <summary>A frame (such as a close-up) went to the model another way: the next one keeps a second's gap from it.</summary>
+    public void NoteFrameSent() => Interlocked.Exchange(ref lastSentAt, Stopwatch.GetTimestamp());
+
     public async ValueTask DisposeAsync()
     {
         await StopAsync().ConfigureAwait(false);
@@ -218,8 +271,21 @@ public sealed class ScreenStreamer : IAsyncDisposable
 
     private enum ChangePolicy
     {
+        /// <summary>Always made, and not counted as streamed (screenshots and close-ups the model asked for).</summary>
         Always,
+
+        /// <summary>Skipped when it looks like the last frame sent (the 1-a-second stream).</summary>
         OnlyIfChanged,
+
+        /// <summary>Always made and counted as streamed, so the stream doesn't send the same picture again.</summary>
+        AlwaysAndCount,
+    }
+
+    /// <summary>How long until the next frame may go out, keeping at least a second between frames.</summary>
+    private TimeSpan UntilNextFrameSlot()
+    {
+        var last = Interlocked.Read(ref lastSentAt);
+        return last == 0 ? TimeSpan.Zero : TimeSpan.FromSeconds(1 / CaptureSettings.MaxFramesPerSecond) - Stopwatch.GetElapsedTime(last);
     }
 
     private async Task RunAsync(CancellationToken cancellationToken)
@@ -371,7 +437,7 @@ public sealed class ScreenStreamer : IAsyncDisposable
             .ConfigureAwait(false);
         var encoded = Stopwatch.GetTimestamp();
 
-        if (policy == ChangePolicy.OnlyIfChanged)
+        if (policy != ChangePolicy.Always)
         {
             changes.MarkSent(signature, display.DeviceName);
             Interlocked.Increment(ref sent);

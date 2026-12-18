@@ -48,6 +48,31 @@ public class ToolCatalogTests
         Assert.All(turns, t => Assert.Contains(t, live));
         Assert.Contains("pixels in the latest screen frame", ToolCatalog.ForLive(CoordinateSpace.FramePixels).Single(t => t.Name == "click").Parameters[0].Description, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Every_acting_and_looking_tool_exists_and_task_done_comes_only_with_actions()
+    {
+        var live = ToolCatalog.ForLive(CoordinateSpace.Grid1000).Select(t => t.Name).ToHashSet();
+
+        Assert.All(ToolCatalog.Acting, name => Assert.Contains(name, live));
+        Assert.All(ToolCatalog.Looking, name => Assert.Contains(name, live));
+        Assert.Empty(ToolCatalog.Acting.Intersect(ToolCatalog.Looking));
+        Assert.Contains("task_done", live);
+        Assert.DoesNotContain("task_done", ToolCatalog.ForLive(CoordinateSpace.Grid1000, act: false).Select(t => t.Name));
+        Assert.DoesNotContain("task_done", ToolCatalog.ForTurns().Select(t => t.Name)); // Claude's turns end when it stops calling tools
+        Assert.All(ToolCatalog.ForLive(CoordinateSpace.Grid1000).Where(t => !ToolCatalog.Acting.Contains(t.Name) && !ToolCatalog.Looking.Contains(t.Name)),
+            t => Assert.True(t.Name is "task_done" or "remember" or "forget" or "open_text_chat" or "hand_off" || Saraj.Core.Overlay.OverlayTools.IsOverlayTool(t.Name), t.Name));
+    }
+
+    [Fact]
+    public void A_click_offers_an_optional_target_label()
+    {
+        var click = ToolCatalog.ForLive(CoordinateSpace.Grid1000).Single(t => t.Name == "click");
+
+        var target = Assert.Single(click.Parameters, p => p.Name == "target");
+        Assert.False(target.Required);
+        Assert.Equal("string", target.Type);
+    }
 }
 
 public class ToolCallParserTests
@@ -71,6 +96,24 @@ public class ToolCallParserTests
         Assert.Equal(2, click.Count);
         Assert.Equal(KeyModifiers.Shift, click.Modifiers);
         Assert.Equal("click", click.Tool);
+    }
+
+    [Fact]
+    public void A_click_keeps_its_target_label_trimmed_and_drops_an_empty_or_huge_one()
+    {
+        Assert.Equal("Light", Assert.IsType<ClickAction>(Parse("click", """{"x": 1, "y": 1, "target": "  Light "}""")).Target);
+        Assert.Null(Assert.IsType<ClickAction>(Parse("click", """{"x": 1, "y": 1, "target": "   "}""")).Target);
+        Assert.Null(Assert.IsType<ClickAction>(Parse("click", """{"x": 1, "y": 1}""")).Target);
+        Assert.Null(Assert.IsType<ClickAction>(Parse("click", $$"""{"x": 1, "y": 1, "target": "{{new string('a', 200)}}"}""")).Target);
+    }
+
+    [Fact]
+    public void Task_done_reads_its_status_and_defaults_to_done()
+    {
+        Assert.Equal(TaskOutcome.Done, Assert.IsType<TaskDoneAction>(Parse("task_done", "{}")).Outcome);
+        Assert.Equal(TaskOutcome.NeedUser, Assert.IsType<TaskDoneAction>(Parse("task_done", """{"status": "need_user"}""")).Outcome);
+        Assert.Equal(TaskOutcome.Stuck, Assert.IsType<TaskDoneAction>(Parse("task_done", """{"status": "STUCK"}""")).Outcome);
+        Assert.Contains("one of", Refusal("task_done", """{"status": "maybe"}"""), StringComparison.Ordinal);
     }
 
     [Fact]

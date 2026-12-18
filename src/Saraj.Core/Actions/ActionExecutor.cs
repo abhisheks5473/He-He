@@ -83,6 +83,19 @@ public sealed class ActionExecutor : IDisposable
         try
         {
             Log.Info($"Action: {action.Describe()}.");
+
+            // A named click lands on its control first, so the safety rules judge what will really be clicked.
+            if (action is ClickAction { At: not null, Target: not null } aimed)
+            {
+                var (landed, missed) = await AimAsync(aimed, mapper, cancellationToken).ConfigureAwait(false);
+                if (missed is not null)
+                {
+                    return missed;
+                }
+
+                action = landed;
+            }
+
             var (refusal, isDelete) = await ApproveAsync(action, cancellationToken).ConfigureAwait(false);
             if (refusal is not null)
             {
@@ -322,10 +335,35 @@ public sealed class ActionExecutor : IDisposable
         }
     }
 
+    /// <summary>
+    /// Moves a named click onto the control with that label near the aim, if UI Automation finds one. A click whose aim
+    /// may be out of date (<see cref="ClickAction.MustMatchTarget"/>) is refused when nothing matches.
+    /// </summary>
+    private async Task<(ClickAction Click, ActionResult? Refusal)> AimAsync(ClickAction click, CoordinateMapper? mapper, CancellationToken ct)
+    {
+        var aim = click.At!.Value;
+        var label = click.Target!;
+        var found = await desktop.FindNamedAsync(label, aim, ct).ConfigureAwait(false);
+        var display = mapper?.Frame.Display ?? new Layout.PixelRect(aim.X - 960, aim.Y - 540, 1920, 1080);
+        var match = TargetMatcher.Choose(found, label, aim, display);
+        Log.Info(match is null
+            ? $"Named click: no matching control among {found.Count} found; {(click.MustMatchTarget ? "not clicking (the aim may be out of date)" : "clicking where the model aimed")}."
+            : $"Named click: matched a {match.Element.Role} (quality {match.Quality}, {match.Distance} px from the aim).");
+        if (match is null)
+        {
+            return click.MustMatchTarget
+                ? (click, ActionResult.Failed($"Not clicked: you planned this click before your previous step changed the screen, and nothing labelled \"{label}\" is near your aim now. Look at the new frame and aim again."))
+                : (click, null);
+        }
+
+        return (click with { At = match.ClickAt, Landed = match }, null);
+    }
+
     private async Task<ActionResult> ClickAsync(ClickAction click, SpeedProfile profile, CoordinateMapper? mapper, CancellationToken ct)
     {
         var target = click.At ?? input.Cursor;
-        if (Guard(desktop.AtPoint(target), typing: false) is { } refusal)
+        var under = desktop.AtPoint(target);
+        if (Guard(under, typing: false) is { } refusal)
         {
             return refusal;
         }
@@ -351,7 +389,39 @@ public sealed class ActionExecutor : IDisposable
         ReleaseModifiers(click.Modifiers);
         await timing.DelayAsync(profile.Settle, ct).ConfigureAwait(false);
         var kind = count switch { 2 => "Double-clicked", 3 => "Triple-clicked", _ => click.Button == MouseButton.Left ? "Clicked" : $"{click.Button}-clicked" };
-        return ActionResult.Done($"{kind} at {Where(target, mapper)}.");
+        return ActionResult.Done(ClickReport(kind, target, under, click, mapper));
+    }
+
+    /// <summary>
+    /// What a click hit, in words for the model: the control's name and role, and whether Saraj moved the click onto the
+    /// control it named. When the click hit something unnamed, it says so, which is often a sign it missed.
+    /// </summary>
+    internal static string ClickReport(string kind, ScreenPoint at, TargetInfo under, ClickAction click, CoordinateMapper? mapper)
+    {
+        var where = Where(at, mapper);
+        var app = string.IsNullOrEmpty(under.ProcessPath) ? "" : $" in {under.AppName}";
+        if (click.Landed is { } landed)
+        {
+            var named = $"\"{landed.Element.Name}\" ({landed.Element.Role})";
+            return landed.Moved && click.Target is not null
+                ? $"{kind} {named}{app} at {where}. Your aim was just off it, so Saraj clicked its centre."
+                : $"{kind} {named}{app} at {where}.";
+        }
+
+        var hit = !string.IsNullOrWhiteSpace(under.ControlName)
+            ? $"\"{under.ControlName.Trim()}\"{(under.ControlRole is { Length: > 0 } role ? $" ({role})" : "")}"
+            : under.ControlRole is { Length: > 0 } unnamedRole ? $"an unnamed {unnamedRole}" : "something Windows couldn't name";
+        var report = $"{kind} at {where}, on {hit}{app}.";
+        if (click.Target is { } wanted)
+        {
+            report += $" Windows lists no control labelled \"{wanted}\" near there, so Saraj clicked exactly where you aimed. If the new frame shows it missed, aim again.";
+        }
+        else if (string.IsNullOrWhiteSpace(under.ControlName))
+        {
+            report += " If the new frame shows nothing happened, it probably missed: aim again and give target, the control's label.";
+        }
+
+        return report;
     }
 
     private async Task<ActionResult> DragAsync(DragAction drag, SpeedProfile profile, CoordinateMapper? mapper, CancellationToken ct)

@@ -55,6 +55,26 @@ public class DesktopCaptureTests
     }
 
     [Fact]
+    public async Task A_frame_sent_now_goes_out_at_once_and_the_next_keeps_a_seconds_gap()
+    {
+        TestSupport.RequireDesktop();
+        await using var streamer = new ScreenStreamer(() => new CaptureSettings());
+        var sent = new List<TimeSpan>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        streamer.FrameSent += (_, _) => sent.Add(clock.Elapsed);
+
+        var first = await streamer.SendNowAsync(TestContext.Current.CancellationToken);
+        var second = await streamer.SendNowAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.Equal(2, sent.Count);
+        Assert.True(sent[1] - sent[0] >= TimeSpan.FromMilliseconds(950), $"Frames went out {(sent[1] - sent[0]).TotalMilliseconds:0} ms apart.");
+        Assert.True(first.Geometry.FrameWidth <= new CaptureSettings().LongEdge);
+        Assert.Equal(2, streamer.Stats.Sent); // counted as streamed, so the stream won't send the same picture again
+    }
+
+    [Fact]
     public async Task Captures_the_primary_display_at_the_configured_size()
     {
         TestSupport.RequireDesktop();

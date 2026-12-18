@@ -17,7 +17,7 @@ public class ActionExecutorTests
 
         Assert.True(result.Ok);
         Assert.Equal(["move 400,300", "down Left", "up Left"], rig.InputEvents);
-        Assert.Equal("Clicked at 200,300.", result.Message); // reported on the model's 0–1000 grid
+        Assert.StartsWith("Clicked at 200,300, on ", result.Message, StringComparison.Ordinal); // reported on the model's 0–1000 grid
     }
 
     [Fact]
@@ -431,6 +431,6 @@ public class ActionExecutorTests
 
         var result = await executor.RunAsync(new ClickAction(new ScreenPoint(7, 8), MouseButton.Right, 1, KeyModifiers.None), null, None);
 
-        Assert.Equal("Right-clicked at 7,8.", result.Message);
+        Assert.StartsWith("Right-clicked at 7,8, on ", result.Message, StringComparison.Ordinal);
     }
 }
