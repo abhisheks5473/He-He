@@ -8,6 +8,7 @@
     <AssemblyName>Saraj.Bench</AssemblyName>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\src\Saraj.App\Assets\saraj.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

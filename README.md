@@ -2,24 +2,35 @@
 
 Saraj is a Windows 11 desktop agent you talk or type to. It watches your screen live and works your apps for you while you watch: clicking, typing, scrolling and switching windows. You can stop it at any moment.
 
-**Status: milestone 9 of 10 (usage meter).** Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen, by voice or typing over a live Gemini session or by typing to Claude turn by turn, and, once you switch it on, acts in your apps: clicking, typing, opening apps and using their controls. Your mouse and keyboard always win, Stop or Esc twice ends a task, and Saraj asks before sending, posting, buying, paying or deleting. It points, draws notes, panels and diagrams on your screen, and has a teach mode where you do the clicking. It remembers what you ask it to, follows your own standing instructions, and can open a text chat or hand coding tasks to your coding agent. It shows what each session costs and keeps to the daily and weekly budgets you set. Apps you choose are painted over before any frame leaves your PC. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
+**Status: version 0.1.0, all ten milestones built.** Everything is unit-tested and checked on screen without an API key; the end-to-end checks that need your key are still to run ([docs/MANUAL-TESTS.md](docs/MANUAL-TESTS.md)), and no latency has been measured yet (see [Measured latency](#measured-latency)). Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen, by voice or typing over a live Gemini session or by typing to Claude turn by turn, and, once you switch it on, acts in your apps: clicking, typing, opening apps and using their controls. Your mouse and keyboard always win, Stop or Esc twice ends a task, and Saraj asks before sending, posting, buying, paying or deleting. It points, draws notes, panels and diagrams on your screen, and has a teach mode where you do the clicking. It remembers what you ask it to, follows your own standing instructions, and can open a text chat or hand coding tasks to your coding agent. It shows what each session costs and keeps to the daily and weekly budgets you set. Apps you choose are painted over before any frame leaves your PC. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
 
 ## Requirements
 
-- Windows 11 22H2 or later, x64
-- To build: the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- Windows 11 22H2 or later, x64. Nothing else to install: the download includes .NET.
+- An API key from Google (Gemini) or Anthropic (Claude). You pay the provider for what you use.
+- For voice: a microphone, and speakers or headphones (headphones if your audio driver has no echo cancellation).
+- About 190 MB of disk space and, while running, about 170 MB of memory.
 
 Saraj runs as a standard user and doesn't need administrator rights.
 
-## Build and run
+## Install
 
-```powershell
-dotnet build Saraj.slnx
-dotnet test --solution Saraj.slnx
-dotnet run --project src/Saraj.App
-```
+1. Get `Saraj-0.1.0-win-x64.zip`: from the **build** workflow's artifacts on GitHub (kept 14 days, from `main` or a manual run), or build it yourself with `build\package.ps1` (see [Build from source](#build-from-source)). Its SHA-256 is in the `.sha256` file beside it; check it with `Get-FileHash Saraj-0.1.0-win-x64.zip`.
+2. Unzip it to a folder you'll keep, such as `%LOCALAPPDATA%\Programs\Saraj`.
+3. Run `Saraj.exe`. The build isn't signed, so Windows SmartScreen may say it "protected your PC": choose **More info**, then **Run anyway**. Saraj appears in the notification area as a saffron hexagon, and the first time it shows a short demo of how it works.
+4. Add your API key (next section).
 
-A self-contained build that doesn't need .NET installed comes in milestone 10.
+**Settings → Launch shortcut → Windows** can add Saraj to your Start menu and start it when you sign in (both just for your account, no administrator rights). If you later move Saraj's folder, they follow it the next time you start it.
+
+**Permissions:** Windows desktop apps don't ask for permission to see the screen or use the mouse and keyboard, so Saraj gives you its own switches instead (tray menu: **Saraj can see the screen**, **Saraj can act**; actions are off until you turn them on). The microphone needs Windows' setting **Settings → Privacy & security → Microphone → Let desktop apps access your microphone**; Saraj tells you if it's off. Windows may draw a yellow border around the screen while Saraj captures it, where it doesn't let apps turn the border off.
+
+**Saraj.Bench**, the click-latency test, comes as a separate zip (`Saraj.Bench-0.1.0-win-x64.zip`); you only need it to measure latency.
+
+### Uninstall
+
+1. In Settings → Connection, **Remove** each saved key (or delete `Saraj:gemini-api-key` and `Saraj:anthropic-api-key` in Control Panel → Credential Manager → Windows Credentials). In Settings → Launch shortcut, untick **Show Saraj in the Start menu** and **Start Saraj when I sign in**.
+2. Quit Saraj from the tray menu and delete its folder.
+3. Delete `%APPDATA%\Saraj` (settings) and `%LOCALAPPDATA%\Saraj` (logs, memory, usage and bench results).
 
 ## Connecting Saraj to an AI provider
 
@@ -38,13 +49,15 @@ To add a key:
 
 Keys are kept in **Windows Credential Manager** for your Windows account (as `Saraj:gemini-api-key` and `Saraj:anthropic-api-key`). They never go into Saraj's files, logs or any URL, and each goes only to its own provider. **Remove** deletes it from the PC. For Gemini, Saraj trades your key for a short-lived, single-use token for each connection where Google offers one, and otherwise sends the key in a request header. The model names are settings, so a newer model can be used without a new build.
 
-**What it costs:** see each provider's pricing page. As a rough guide from Google's December 2026 prices for `gemini-live-1`, streaming your microphone and one frame a second costs around $1.20 an hour before Saraj's replies. Saraj closes a session after 3 quiet minutes and whenever you close the panel or lock Windows. A usage meter with budgets arrives in milestone 9. Google's terms say data sent with a free-tier key may be used to improve its products, so use a paid key for anything private.
+**What it costs:** see each provider's pricing page. As a rough guide from Google's December 2026 prices for `gemini-live-1`, streaming your microphone and one frame a second costs around $1.20 an hour before Saraj's replies. Saraj closes a session after 3 quiet minutes and whenever you close the panel or lock Windows, and shows what each session costs (see [Usage and budgets](#usage-and-budgets)). Google's terms say data sent with a free-tier key may be used to improve its products, so use a paid key for anything private.
 
 **What Saraj can do:** answer questions about what's on your screen, and act in your apps once you allow it (see Letting Saraj act).
 
 ### Measured latency
 
-Saraj logs how long each reply takes to start, from the end of your words (or from Enter) to its first sound or text, and writes the median and 90th percentile when a session ends. No figures have been measured yet: the first real-key run (manual tests 4.4–4.9 and 4.16) fills in this table. Figures from any other product are not used.
+Saraj logs how long each reply takes to start, from the end of your words (or from Enter) to its first sound or text, and writes the median and 90th percentile when a session ends. **No figures have been measured yet**, because Saraj was built without an API key: the first real-key runs (manual tests 4.4–4.9, 4.16 and 9.9) fill in these tables, with the PC, network and date. Figures from any other product are not used, and none are promised.
+
+What has been measured, on the development PC (Windows 11, 2560×1600 at 150%): the packaged Saraj opens its Settings window 1.3–2.1 s after a cold start and uses about 170 MB of memory; hiding apps from Saraj adds 55–80 ms to each frame.
 
 | Provider | Measured on | Reply start, median | 90th percentile | Connect |
 |---|---|---|---|---|
@@ -133,6 +146,18 @@ Everything here is in **Settings**, with jump links at the top.
 - **Ctrl+D**, while the panel has focus, switches between typing and voice. So do the mic button (typing mode) and the waveform (voice mode).
 - If Win+Alt+Space is already taken on your PC, Saraj tells you and lists free shortcuts. Pick one in **Settings**. Shortcuts that Windows itself uses can't be picked.
 
+### Keyboard shortcuts
+
+| Keys | Where | What it does |
+|---|---|---|
+| **Win+Alt+Space** (changeable) | Anywhere | Opens or hides the panel; while Saraj acts, it ends the task |
+| **Ctrl+D** | Panel | Switches between typing and voice |
+| **Enter** | Panel | Sends what you typed; in an empty box after you took over, lets Saraj carry on |
+| **Esc**, twice within a second | Anywhere, while Saraj acts | Stops the task |
+| **Enter** / **Esc** | Review card | Approve / Cancel |
+| **←** **→**, **Space**, **R**, **Esc** | How Saraj works | Step, pause or play, start again, close |
+| **Esc** | Saraj.Bench | Stops a run early |
+
 ### What Saraj sees
 
 While it's working, Saraj streams one display, at most one frame a second: the display with the active window, unless you pin one. Frames are JPEGs, 1280 px on the long side by default, and stay in memory.
@@ -149,8 +174,22 @@ While it's working, Saraj streams one display, at most one frame a second: the d
 - Saraj detects speech on your PC: it listens for sound well above the room's background with most of its energy in the speech band, so fans, hum and key clicks don't count. A pause of 0.7 s ends what you're saying; **Settings → Voice** makes that shorter or longer.
 - When Saraj talks, starting to speak stops its voice at once. With **echo cancellation** on (the default), Windows removes Saraj's own voice from the microphone where the audio driver supports it, and Settings says whether yours does. Without it, use headphones; Saraj also raises the bar for "you're talking" while it speaks.
 - **Settings → Voice → Test talk-over** plays a quiet chime until you speak over it and shows how quickly it stopped, as measured inside Saraj (your microphone and speakers add their own delay on top).
-- Optional: a finger snap or a clap can approve a review Saraj is waiting on (from milestone 6). It's off by default and never starts anything by itself.
+- Optional: a finger snap or a clap can approve a review Saraj is waiting on. It's off by default and never starts anything by itself.
 - If Windows blocks the microphone (Settings → Privacy & security → Microphone), Saraj says so and links to that page.
+
+## Known limitations
+
+- **Not tested with a real key yet.** The provider clients follow the published protocols and pass recorded-message tests, but the live end-to-end checks are still to run (docs/MANUAL-TESTS.md).
+- **Unconfirmed until real use:** where Gemini places screen positions (Saraj assumes a 0–1000 grid over the frame; Settings → Actions → Live positions switches to pixels), and how Gemini's usage reports add up (see [Usage and budgets](#usage-and-budgets)).
+- **About one frame a second.** The live API takes at most one frame a second, so Saraj reacts to the screen more slowly than continuous video would. It sends an extra frame after each action, and sharp close-ups on request.
+- **Administrator apps, UAC prompts, the lock screen and Ctrl+Alt+Del** can't be controlled by a normal app. Saraj checks first and tells you when a step needs your hands.
+- **Typing to Saraj while it types elsewhere:** Windows sends typed keys to the active window, so your keys in the instant Saraj types into another app go there, and Saraj pauses. **Keep focus in Saraj** limits this.
+- **Pinch zoom** isn't available; Saraj zooms with Ctrl+wheel.
+- **Other apps' windows can't be hidden from capture by Windows itself.** Saraj paints over the apps you hide before a frame leaves your PC.
+- **Replies as floating text only** still cost the same, because the live model still produces its voice.
+- **Your data and the provider:** what is kept and used for training depends on the provider and your plan. Use a paid key for anything private.
+- **Unsigned build:** SmartScreen warns on first run, and there's no installer or automatic update yet.
+- **Windows only** (Windows 11, x64), and it can't be controlled from another device.
 
 ## Your data
 
@@ -177,11 +216,35 @@ Saraj's own windows are hidden from screenshots and screen recordings, so the mo
 | `SARAJ_DEBUG_SAVE_FRAMES=<folder>` | The capture preview saves every frame it shows into this existing folder, for troubleshooting. The preview's title and the log warn while it's on. |
 | `SARAJ_DESKTOP_TESTS=1` | Runs the tests that need a real, unlocked desktop. They open test windows briefly, and the action tests move the pointer and type into their own test window (only while it's in front). The paste test runs only when your clipboard holds text or nothing, and puts it back. |
 | `SARAJ_AUDIO_TESTS=1` | Runs the speaker tests (they open the default speaker at zero volume, so nothing is heard) |
-| `SARAJ_PREVIEW_REVIEW_CARD=1` | Shows a sample review card and Stop bar when the panel opens, for UI checks. Its buttons do nothing. |
+| `SARAJ_PREVIEW_REVIEW_CARD=1` | Shows a sample review card, budget question, Stop bar and session meter when the panel opens, for UI checks. Its buttons do nothing useful. |
 | `SARAJ_PREVIEW_OVERLAY=1` | Draws one of each kind of drawing on the main display at start-up, for UI checks. |
 | `SARAJ_MIC_TESTS=1` | Runs the microphone test (it listens for one second; nothing is kept) |
 
-`Saraj.exe --settings` opens the Settings window at launch, and `Saraj.exe --capture-preview` opens the capture preview.
+`Saraj.exe --settings` opens the Settings window at launch, `--capture-preview` the capture preview, `--how-it-works` the demo, and `--text-chat` the text chat.
+
+## Build from source
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+
+```powershell
+dotnet build Saraj.slnx
+```
+
+```powershell
+dotnet test --solution Saraj.slnx
+```
+
+```powershell
+dotnet run --project src/Saraj.App
+```
+
+To make the self-contained zips (Saraj and Saraj.Bench, each with a SHA-256 file) in `artifacts\`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build\package.ps1
+```
+
+CI builds, tests and packages every push, and keeps the zips from `main` and from manual runs.
 
 ## Tests
 
@@ -192,4 +255,4 @@ If the repository sits in a very deep folder, Windows may refuse to start a test
 
 ## About this project
 
-Saraj is an independent, clean-room project written from a written feature description. It contains no code, artwork or text from any other product.
+Saraj is an independent, clean-room project written from a written feature description. It contains no code, artwork or text from any other product. The libraries it ships with, and their licenses, are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Saraj itself doesn't have a license yet.

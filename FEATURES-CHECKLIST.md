@@ -1,6 +1,6 @@
 # Saraj feature checklist
 
-*Last updated: 2026-12-18, after milestone 9 (usage meter).*
+*Last updated: 2026-12-18, after milestone 10 (packaging). The final summary is in [docs/SUMMARY.md](docs/SUMMARY.md).*
 
 One box per feature. IDs match [PLAN.md](PLAN.md) section 3, where each feature's Windows implementation is described. Each line ends with its milestone (M) and the expected outcome:
 
@@ -71,6 +71,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 ## Opening and interface
 - [ ] I1 Start menu shortcut and tray icon · M1 · Adapted
   - *M1: tray icon done. The Start menu shortcut comes with the package in M10.*
+  - *M10: the zip has no installer, so Settings → Launch shortcut → **Show Saraj in the Start menu** adds a shortcut to your own Start menu folder, and **Start Saraj when I sign in** adds your Run entry. Both follow Saraj if its folder moves. The exe has its own hexagon icon. Shortcut creation is tested in a temporary folder; waiting on manual tests 10.2–10.4.*
 - [x] I2 Tray icon and global hotkey · M1 · Adapted
 - [x] I3 Default hotkey Win+Alt+Space, checked against Windows shortcuts and taken hotkeys · M1 · Adapted
 - [ ] I4 Panel opens top center, drags/snaps to either top corner, minimizes with the hotkey or a hover X · M1 · Full
@@ -107,6 +108,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] P1 Live mode compared with Saraj's turn-based mode on the same PC · M9–10 · Full
   - *M9: Saraj.Bench labels each run with who clicked (you, Gemini Live Default or Fastest, or Claude), so the modes can be compared on this PC. The numbers need your key: manual test 9.9, then the README table in M10.*
 - [ ] P2 Timed suite of about 10 Windows tasks · M10 · Adapted
+  - *M10: the demo tasks D1–D14 in MANUAL-TESTS.md have time and step-in columns and serve as the timed suite. They need your key.*
 - [ ] P3 Moving-target clicks per minute (Saraj.Bench) · M9 · Full
   - *M9: `tools/Saraj.Bench`: one orange circle drifts and bounces, and each hit moves it. A run lasts 60 seconds, reports hits a minute, misses and reaction times, and adds a line to `%LOCALAPPDATA%\Saraj\bench-results.txt`. Targets are plain shapes, not controls, so they can only be found by looking. Scoring is unit-tested; checked on screen.*
 - [ ] P4 60-second grid test: hits, median and 90th percentile ms (Saraj.Bench) · M9 · Full
@@ -185,7 +187,8 @@ A box is ticked only when the feature works and its tests pass. When a feature e
   - *M4: keys are saved as generic credentials for your Windows account and read only when connecting. A test saves, overwrites, reads and deletes a throwaway credential, and checks that blank and oversized keys are refused. The Gemini key goes in a header (tests check it never appears in a URL) and is traded for a single-use token where Google offers one. The Claude client ignores `ANTHROPIC_*` environment variables (tested). Settings shows only whether a key is saved.*
 
 ## Setup and requirements
-- [ ] R1 Windows 11 22H2 or later, x64 · M10 · Adapted
+- [x] R1 Windows 11 22H2 or later, x64 · M10 · Adapted
+  - *M10: the build targets win-x64 with Windows 11 22H2 (build 22621) as the minimum, and includes .NET. Runs on the development PC (Windows 11, x64).*
 - [ ] R2 Setup checks for capture, input (with the admin-app warning) and microphone privacy · M8 · Adapted
   - *M8: covered by the diagnostics report (see R5): capture support, microphone privacy, the shortcut, keys, input hooks, UI Automation, and whether Saraj itself runs as administrator. The administrator-app warning appears when it matters (K10).*
 - [ ] R3 Drag-into-permission-list step · — · N/A
@@ -196,7 +199,8 @@ A box is ticked only when the feature works and its tests pass. When a feature e
   - *M8: Settings → Diagnostics → Run checks gives a copyable report: version, Windows, displays and scaling, capture, microphones and privacy, the shortcut, whether each key is saved (never the key), provider and speed, actions, UI Automation, input hooks, memory and logs, with your profile folder written as %USERPROFILE%. The key test is Connection → Test connection; the microphone test is in Voice; the capture test is the preview. Checked on screen.*
 
 ## Availability
-- [ ] A1 Windows desktop app · M10 · Full
+- [x] A1 Windows desktop app · M10 · Full
+  - *M10: a self-contained x64 tray app: unzip and run, no install or administrator rights.*
 - [ ] A2 Plan tiers and regions · — · N/A (bring your own key)
 - [ ] A3 Gradual rollout · — · N/A
 
@@ -255,7 +259,11 @@ A box is ticked only when the feature works and its tests pass. When a feature e
   - *M5: the executor half is done: 33 tests drive it against a fake input sink and check exact event sequences (modifier order, held keys released when stopped part-way, paste order, wheel steps), pacing per speed, refusals that send no input, and result wording; plus tests for key parsing, pointer paths, coordinate mapping, app-name matching, the target guard, the tool catalog and the tool-call parser for both providers. Desktop tests (opt-in) send real input to a test window, use UI Automation on it, and check close-ups. The safety rule tables come in M6.*
 - [x] E4 Fake-WebSocket integration tests for the live protocol · M4
   - *M4: a fake transport drives whole sessions (setup, audio, frames, text, transcripts, interruption, tool calls, cancellations, goAway, resumption, reconnect, errors), and a local Kestrel WebSocket server checks the real socket code (text, binary and split frames, close codes, a refused handshake, a full session).*
-- [ ] E5 Manual end-to-end test script · M10
-- [ ] E6 README: setup, permissions, adding an API key, hotkeys, known limitations, measured latency · M10
+- [x] E5 Manual end-to-end test script · M10
+  - *M10: docs/MANUAL-TESTS.md has a section per milestone, the red-team steps (6.20–6.24) and the timed demo tasks D1–D14.*
+- [x] E6 README: setup, permissions, adding an API key, hotkeys, known limitations, measured latency · M10
+  - *M10: the README covers requirements, install and uninstall, permissions, keys, shortcuts, usage and budgets, known limitations and latency. The latency tables say plainly that nothing has been measured with a key yet; they fill in from manual tests 4.x and 9.9.*
 - [ ] E7 Self-contained build (zip); installer if approved · M10
-- [ ] E8 Final summary of done, partial and not possible, with reasons · M10
+  - *M10: `build\package.ps1` makes `Saraj-0.1.0-win-x64.zip` (72 MB; one exe plus WPF's native libraries, README and third-party notices) and a separate Saraj.Bench zip, each with a SHA-256 file. CI packages every push and keeps the zips from `main` and manual runs. Unpacked and started on this PC. An installer waits for your decision.*
+- [x] E8 Final summary of done, partial and not possible, with reasons · M10
+  - *M10: [docs/SUMMARY.md](docs/SUMMARY.md).*

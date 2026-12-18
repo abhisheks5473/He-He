@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, saraj/plan]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,3 +27,19 @@ jobs:
 
       - name: Test
         run: dotnet test --solution Saraj.slnx -c Release --no-build
+
+      - name: Package
+        shell: pwsh
+        run: ./build/package.ps1
+
+      # The zips are kept from main and from manual runs only, so every milestone push doesn't store 130 MB.
+      - name: Upload the zips
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: saraj-win-x64
+          path: |
+            artifacts/*.zip
+            artifacts/*.sha256
+          retention-days: 14
+          if-no-files-found: error

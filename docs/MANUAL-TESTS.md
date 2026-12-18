@@ -1,6 +1,6 @@
 # Saraj manual tests
 
-These checks need a real desktop, mouse and keyboard. Run them after each milestone, before ticking boxes in [FEATURES-CHECKLIST.md](../FEATURES-CHECKLIST.md). Each milestone adds its own section. The demo tasks (D1–D14) and the safety red-team script are added in milestones 6 and 10.
+These checks need a real desktop, mouse and keyboard. Run them after each milestone, before ticking boxes in [FEATURES-CHECKLIST.md](../FEATURES-CHECKLIST.md). Each milestone has its own section; the safety red-team steps are in milestone 6 (6.20–6.24) and the demo tasks (D1–D14) at the end.
 
 ## Before you start
 
@@ -226,6 +226,40 @@ These need your key, except 9.10 and the "You" runs in 9.9. A small budget, such
 | 9.8 | After a day of use, compare Settings → Usage "Today" with your provider's usage page (Google AI Studio or the Claude Console). | Close to the provider's figure. If Saraj's is several times higher on Gemini, its usage reports are running totals rather than per turn: please report it, with both figures. |
 | 9.9 | Run Saraj.Bench (`tools/Saraj.Bench`). Do a grid test and a moving test as **You**. Then pick a "Saraj, …" label, start a test, and ask Saraj: "Click the orange circle each time it appears, until it stops appearing." Repeat for Gemini Default, Gemini Fastest and Claude. | Each run adds a line to `%LOCALAPPDATA%\Saraj\bench-results.txt` with hits, misses, median, 90th percentile and best. These lines go in the README's latency table. |
 | 9.10 | Settings → Usage → Prices: pick a model, change a price, save; then **Reset all prices**. | The change is kept after restarting Saraj; reset brings back the checked prices. |
+
+## Milestone 10: packaging
+
+Best on a PC (or a fresh Windows user account) that has never run Saraj. None of these need a key.
+
+| # | Steps | Expected |
+|---|---|---|
+| 10.1 | Check the zip: `Get-FileHash Saraj-0.1.0-win-x64.zip` and compare with the `.sha256` file. Unzip it to `%LOCALAPPDATA%\Programs\Saraj` and run `Saraj.exe`. | The hashes match. SmartScreen may warn (More info → Run anyway). The saffron hexagon appears in the tray, a notice names the shortcut, and the demo opens. Explorer and the taskbar show the hexagon icon. |
+| 10.2 | Settings → Launch shortcut → tick **Show Saraj in the Start menu**. Open Start and search "Saraj". | Saraj is listed with its icon and starts from there. Untick: it's gone. |
+| 10.3 | Tick **Start Saraj when I sign in**, sign out and back in. | Saraj starts in the tray without opening anything. Untick it afterwards if you don't want it. |
+| 10.4 | With both ticked, quit Saraj, move its folder elsewhere, run it from the new place, then try the Start menu entry. | The Start menu entry and the sign-in entry now open the moved copy (the log says so). |
+| 10.5 | Run Saraj.Bench from its own zip. | It opens with the hexagon icon; a grid run writes its line to `bench-results.txt`. |
+| 10.6 | Uninstall as the README says. | No Saraj entries remain in Credential Manager, the Start menu, the Run key, `%APPDATA%\Saraj` or `%LOCALAPPDATA%\Saraj`. |
+
+## Demo tasks (D1–D14), timed
+
+End-to-end tasks in real apps, with your key and actions on. They also serve as Saraj's own timed task suite (feature P2): note how long each takes from the end of your request to done, and how many times you had to step in. Anything that sends, buys or posts must stop at a review card; **cancel it** unless you really want it done.
+
+| # | Ask Saraj (by voice unless noted) | Done when | Time | Step-ins |
+|---|---|---|---|---|
+| D1 | "Move my 3 pm meeting tomorrow to 4 pm" (Outlook or Calendar, with a test meeting) | The meeting is at 4 pm; any "send update" stops at a review card | | |
+| D2 | "Add the ingredients from this recipe to my cart at (a shop), and play some music while you do it" | Items in the cart, music playing; checkout stops at a review card | | |
+| D3 | "Put a panel with the trail notes over this map, top right" (a maps site open) | A panel sits over the map where asked; its X removes it | | |
+| D4 | "Make the colours warmer and slow the animation" (a WebGL shader playground open) | The shader changes as asked | | |
+| D5 | "Record 3 seconds of my screen and attach it to a reply to (a test email)" | Snipping Tool records; the reply has the clip; Send stops at a review card | | |
+| D6 | "Take a screenshot of this window, then a 5-second recording, then clip this web page" | Each capture exists where Snipping Tool saves it | | |
+| D7 | "Play 2048 for me until you reach 256" (a browser 2048 game) | Moves are made with the arrow keys; it stops when asked | | |
+| D8 | "Referee rock-paper-scissors between me and my friend, keep score in a panel" (Camera app open) | A score panel appears and updates after each round | | |
+| D9 | "Find the frame where (something) appears" (a video in Media Player) | The video is paused on that frame | | |
+| D10 | "Make a Power Automate flow that (simple task)" (Power Automate for desktop) | The flow exists and runs | | |
+| D11 | Type: "Write a small HTML page with a heading and a button in Notepad, save it, and open it in the browser" | The page opens in the browser | | |
+| D12 | "Fill a cart with (three items) at (a shop)" | Items in the cart; checkout stops at a review card | | |
+| D13 | "Draw a clock showing ten past ten in Paint" | A recognisable clock | | |
+| D14 | "Trim the first 5 seconds of this Clipchamp project and export it" | The export starts; any upload or share stops at a review card | | |
 
 ## Results
 

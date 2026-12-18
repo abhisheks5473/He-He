@@ -328,6 +328,7 @@ internal sealed class AppController : IDisposable
                 "Saraj couldn't read its settings file, so it started with defaults. The old file was kept next to the new one.");
         }
 
+        KeepWindowsLinksCurrent();
         var result = RegisterHotkey(ConfiguredHotkey());
         if (result.Succeeded && !settings.FirstRunNoticeShown)
         {
@@ -339,6 +340,34 @@ internal sealed class AppController : IDisposable
     }
 
     public void ShowPanel() => panel.ShowPanel();
+
+    /// <summary>If Saraj's folder was moved, its Start menu shortcut and sign-in entry point at a missing file: point them here.</summary>
+    private static void KeepWindowsLinksCurrent()
+    {
+        if (Environment.ProcessPath is not { } exe)
+        {
+            return;
+        }
+
+        try
+        {
+            if (Saraj.Platform.Shell.StartMenu.Target() is { Length: > 0 } link && !File.Exists(link))
+            {
+                Saraj.Platform.Shell.StartMenu.Create(exe);
+                Log.Info("The Start menu shortcut pointed at a missing copy of Saraj; it now opens this one.");
+            }
+
+            if (Saraj.Platform.Shell.SignInStart.Target() is { Length: > 0 } run && !File.Exists(run))
+            {
+                Saraj.Platform.Shell.SignInStart.Set(true, exe);
+                Log.Info("Start at sign-in pointed at a missing copy of Saraj; it now starts this one.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Runtime.InteropServices.COMException)
+        {
+            Log.Warn($"Couldn't check the Start menu shortcut or sign-in entry: {ex.Message}");
+        }
+    }
 
     /// <summary>Switches to a new launch shortcut. On failure the old one stays active.</summary>
     public HotkeyRegistrationResult ChangeHotkey(HotkeyGesture gesture)

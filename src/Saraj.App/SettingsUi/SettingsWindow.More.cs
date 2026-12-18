@@ -32,6 +32,49 @@ internal sealed partial class SettingsWindow
 
         RetentionPicker.SelectedItem = RetentionPicker.Items.OfType<ComboBoxItem>().First(i => (int)i.Tag == controller.PrivacySettings.LogRetentionDays);
         loadingPrivacy = false;
+
+        StartMenuBox.IsChecked = Saraj.Platform.Shell.StartMenu.Exists();
+        SignInBox.IsChecked = Saraj.Platform.Shell.SignInStart.Target() is not null;
+    }
+
+    private void OnStartMenuClick(object sender, RoutedEventArgs e)
+    {
+        var on = StartMenuBox.IsChecked == true;
+        try
+        {
+            if (on)
+            {
+                Saraj.Platform.Shell.StartMenu.Create(Environment.ProcessPath!);
+            }
+            else
+            {
+                Saraj.Platform.Shell.StartMenu.Remove();
+            }
+
+            WindowsNote.Text = on ? "Saraj is in the Start menu." : "Saraj is no longer in the Start menu.";
+            Saraj.Core.Logging.Log.Info($"Start menu shortcut {(on ? "added" : "removed")}.");
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            StartMenuBox.IsChecked = !on;
+            WindowsNote.Text = $"Windows didn't allow that: {ex.Message}";
+        }
+    }
+
+    private void OnSignInClick(object sender, RoutedEventArgs e)
+    {
+        var on = SignInBox.IsChecked == true;
+        try
+        {
+            Saraj.Platform.Shell.SignInStart.Set(on, Environment.ProcessPath!);
+            WindowsNote.Text = on ? "Saraj will start when you sign in." : "Saraj won't start by itself.";
+            Saraj.Core.Logging.Log.Info($"Start at sign-in turned {(on ? "on" : "off")}.");
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException)
+        {
+            SignInBox.IsChecked = !on;
+            WindowsNote.Text = $"Windows didn't allow that: {ex.Message}";
+        }
     }
 
     private void OnJump(object sender, RoutedEventArgs e)

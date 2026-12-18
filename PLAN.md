@@ -341,6 +341,8 @@ Each becomes a scripted check in `docs/MANUAL-TESTS.md`. Purchases, sends and po
 | D13 | Draw a clock in a drawing app | Paint |
 | D14 | Edit and export a video project by voice | Clipchamp |
 
+*M10, as built:* `build\package.ps1` publishes Saraj and Saraj.Bench self-contained for win-x64 as single exes (WPF's native libraries beside them), each in its own zip with a SHA-256 file; the bench is separate so the main download stays at 72 MB. The exe isn't compressed: that would double the memory Saraj uses (about 330 MB against 170 MB, measured) for a zip of the same size. The icon file is drawn by `build\make-icon.ps1` from the same shapes as the tray icon. With no installer, Settings offers a Start menu shortcut and start at sign-in (per user). CI packages every push and keeps the zips from `main`. The demo tasks D1–D14 are in MANUAL-TESTS.md with time and step-in columns, as the timed task suite (P2). The final summary is in docs/SUMMARY.md.
+
 ---
 
 ## 4. What can't be done as described (and the closest alternative)

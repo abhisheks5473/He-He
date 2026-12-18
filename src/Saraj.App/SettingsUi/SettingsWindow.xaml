@@ -182,6 +182,16 @@
                      PreviewKeyDown="OnCaptureShortcut" Text="Click here, then press the keys"
                      AutomationProperties.Name="Press the shortcut you want" />
         </DockPanel>
+        <TextBlock Text="Windows" Style="{StaticResource Saraj.Label}" FontWeight="SemiBold" Margin="0,14,0,4" />
+        <CheckBox x:Name="StartMenuBox" Style="{StaticResource Saraj.Check}" Click="OnStartMenuClick"
+                  AutomationProperties.Name="Show Saraj in the Start menu">
+            <TextBlock TextWrapping="Wrap" Text="Show Saraj in the Start menu" />
+        </CheckBox>
+        <CheckBox x:Name="SignInBox" Style="{StaticResource Saraj.Check}" Margin="0,6,0,0" Click="OnSignInClick"
+                  AutomationProperties.Name="Start Saraj when I sign in">
+            <TextBlock TextWrapping="Wrap" Text="Start Saraj when I sign in to Windows (it waits in the tray; nothing is sent until you use it)" />
+        </CheckBox>
+        <TextBlock x:Name="WindowsNote" Margin="0,6,0,0" Style="{StaticResource Saraj.Body}" />
 
         <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
 

@@ -11,6 +11,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\saraj.ico</ApplicationIcon>
     <!-- WPF takes per-monitor DPI awareness from app.manifest, so keep it there (WinForms prefers a property). -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
