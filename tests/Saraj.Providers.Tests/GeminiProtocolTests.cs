@@ -151,6 +151,7 @@ public class GeminiProtocolTests
         Assert.Equal(800, usage.PromptByModality["AUDIO"]);
         Assert.Equal(280, usage.PromptByModality["IMAGE"]);
         Assert.Equal(300, usage.ResponseByModality["AUDIO"]);
+        Assert.Equal((40, 25, 600), (usage.ThoughtsTokens, usage.ToolUsePromptTokens, usage.CachedTokens));
     }
 
     [Fact]

@@ -25,6 +25,7 @@ internal sealed class TextChatWindow : SarajWindow
 
     private readonly Func<SarajSettings> settings;
     private readonly MemoryBook memory;
+    private readonly Saraj.App.Agent.UsageCoordinator usage;
     private readonly StackPanel messages = new();
     private readonly ScrollViewer scroller;
     private readonly TextBox input;
@@ -33,11 +34,12 @@ internal sealed class TextChatWindow : SarajWindow
     private ClaudeTurnSession? chat;
     private ScreenStreamer? streamer;
 
-    public TextChatWindow(Func<SarajSettings> settings, MemoryBook memory)
+    public TextChatWindow(Func<SarajSettings> settings, MemoryBook memory, Saraj.App.Agent.UsageCoordinator usage)
         : base("Saraj text chat", 620, 680, "text chat window")
     {
         this.settings = settings;
         this.memory = memory;
+        this.usage = usage;
         scroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = messages, Padding = new Thickness(16, 12, 16, 12) };
         input = new TextBox
         {
@@ -123,6 +125,13 @@ internal sealed class TextChatWindow : SarajWindow
             return;
         }
 
+        // The text chat costs money too, so the hard cap and a waiting budget question apply here as well.
+        if (usage.Watcher.BlocksStart(settings().Usage, DateTimeOffset.Now) is { } blocked)
+        {
+            Add("Saraj", blocked);
+            return;
+        }
+
         input.Clear();
         Add("You", text);
         send.IsEnabled = false;
@@ -146,6 +155,7 @@ internal sealed class TextChatWindow : SarajWindow
             }
 
             var reply = await chat.AskAsync(text, image);
+            usage.Add(reply.Usage, all.Provider.ClaudeModel);
             waiting.Text = string.IsNullOrWhiteSpace(reply.Text) ? "(No text in the reply.)" : reply.Text + (reply.CutShort ? " …" : "");
             Log.Info($"Text chat: reply in {reply.Elapsed.TotalSeconds:0.0} s.");
         }

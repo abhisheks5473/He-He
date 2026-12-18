@@ -36,7 +36,8 @@ internal sealed record ConversationView(
     bool NeedsSettings = false,
     ReviewRequest? Review = null,
     PauseReason Paused = PauseReason.None,
-    bool Acting = false);
+    bool Acting = false,
+    Saraj.Core.Usage.BudgetCheck? Budget = null);
 
 /// <summary>
 /// Runs the conversation with the chosen provider. On the live provider, one session carries both voice and typing:
@@ -93,16 +94,25 @@ internal sealed class ConversationController : IAsyncDisposable
     private UsageReport? lastUsage;
     private int usageReports;
     private string? status;
+    private readonly UsageCoordinator meter;
+    private bool mutedForBudget;
+
+    /// <summary>Frames per second while Windows battery saver is on (and Saraj is set to save battery).</summary>
+    public const double BatteryFramesPerSecond = 0.5;
 
     /// <param name="voiceWanted">True when the panel is listening (not a Settings microphone test).</param>
-    public ConversationController(Func<SarajSettings> settings, VoiceEngine voice, SessionWatcher session, Func<bool> voiceWanted, OverlayBoard board, Saraj.Core.Memory.MemoryBook memory)
+    /// <param name="saveBattery">True while battery saver is on and Saraj should send fewer frames.</param>
+    public ConversationController(Func<SarajSettings> settings, VoiceEngine voice, SessionWatcher session, Func<bool> voiceWanted, OverlayBoard board, Saraj.Core.Memory.MemoryBook memory, UsageCoordinator meter, Func<bool> saveBattery)
     {
         this.memory = memory;
         this.settings = settings;
         this.board = board;
         this.voiceWanted = voiceWanted;
         this.voice = voice;
-        streamer = new ScreenStreamer(() => settings().Capture);
+        this.meter = meter;
+        meter.QuestionChanged += (_, question) => OnBudgetQuestion(question);
+        meter.EndRequested += (_, why) => EndForBudget(why);
+        streamer = new ScreenStreamer(() => saveBattery() ? settings().Capture.WithAtMost(BatteryFramesPerSecond) : settings().Capture);
         streamer.FrameSent += (_, frame) =>
         {
             actions!.NoteFrame(frame.Geometry);
@@ -165,10 +175,39 @@ internal sealed class ConversationController : IAsyncDisposable
             {
                 return starting ?? Task.CompletedTask;
             }
+        }
+
+        // Budgets are checked before anything is sent: a hard cap or a question waiting stops the session starting.
+        if (meter.BeforeStart() is { } blocked)
+        {
+            ClearPreRoll();
+            Publish(blocked, problem: meter.Watcher.Pending is null);
+            return Task.CompletedTask;
+        }
+
+        lock (gate)
+        {
+            if (live is not null)
+            {
+                return starting ?? Task.CompletedTask;
+            }
 
             starting = StartLiveAsync();
             return starting;
         }
+    }
+
+    /// <summary>Your answer to the budget question in the panel. Saraj doesn't restart by itself either way.</summary>
+    public async Task AnswerBudgetAsync(bool keepGoing)
+    {
+        meter.Answer(keepGoing);
+        if (keepGoing && mutedForBudget)
+        {
+            await voice.UnmuteAsync();
+        }
+
+        mutedForBudget = false;
+        Publish(keepGoing ? "Go ahead: speak or type to carry on." : "Stopped for now. Speak or type when you want Saraj again.");
     }
 
     /// <summary>You typed something and pressed Enter.</summary>
@@ -211,10 +250,11 @@ internal sealed class ConversationController : IAsyncDisposable
     }
 
     /// <summary>The panel closed: end the session so nothing streams in the background.</summary>
-    public Task PanelHiddenAsync()
+    public async Task PanelHiddenAsync()
     {
         StopActing("the panel closed");
-        return CloseLiveAsync("Session ended when the panel closed.");
+        await CloseLiveAsync("Session ended when the panel closed.");
+        meter.SessionEnded();
     }
 
     /// <summary>Provider, model or key changed: the next question starts a fresh session with them.</summary>
@@ -225,6 +265,7 @@ internal sealed class ConversationController : IAsyncDisposable
         turns?.Dispose();
         turns = null;
         await CloseLiveAsync("Connection settings changed. The next question starts a new session.");
+        meter.SessionEnded();
     }
 
     /// <summary>
@@ -343,6 +384,7 @@ internal sealed class ConversationController : IAsyncDisposable
             return;
         }
 
+        meter.SessionStarted(provider.LiveModel, endsWhenQuiet: false);
         streamer.Start();
         actions.NewSession();
         if (all.Actions.Enabled)
@@ -398,8 +440,15 @@ internal sealed class ConversationController : IAsyncDisposable
             return;
         }
 
+        if (meter.BeforeStart() is { } blocked)
+        {
+            Publish(blocked, problem: meter.Watcher.Pending is null);
+            return;
+        }
+
         var all = settings();
         var provider = all.Provider;
+        meter.SessionStarted(provider.ClaudeModel, endsWhenQuiet: true);
         turns ??= new ClaudeTurnSession(
             ClaudeClientFactory.Create(key),
             new ClaudeTurnOptions
@@ -420,6 +469,7 @@ internal sealed class ConversationController : IAsyncDisposable
         try
         {
             var reply = await turns.AskAsync(text, screenshot, stop);
+            meter.Add(reply.Usage, provider.ClaudeModel);
             var ms = latency.ReplyStarted(clock.Elapsed);
 
             // With actions on, Claude works in steps: run its tool calls, send the results with a fresh screenshot,
@@ -437,6 +487,7 @@ internal sealed class ConversationController : IAsyncDisposable
                 var results = await actions.RunTurnAsync(reply.ToolCalls, stop);
                 Publish("Thinking…");
                 reply = await turns.ContinueAsync(results, stop);
+                meter.Add(reply.Usage, provider.ClaudeModel);
             }
 
             ShowClaudeText(reply.CutShort ? reply.Text + " …" : reply.Text);
@@ -488,9 +539,46 @@ internal sealed class ConversationController : IAsyncDisposable
     private ClaudeSecondCheck? SecondCheck()
     {
         var actionSettings = settings().Actions;
-        return actionSettings.SecondCheck && ReadKey(SecretKind.AnthropicApiKey) is { } key
-            ? new ClaudeSecondCheck(ClaudeClientFactory.Create(key), actionSettings.SecondCheckModel)
-            : null;
+        if (!actionSettings.SecondCheck || ReadKey(SecretKind.AnthropicApiKey) is not { } key)
+        {
+            return null;
+        }
+
+        var model = actionSettings.SecondCheckModel;
+        var check = new ClaudeSecondCheck(ClaudeClientFactory.Create(key), model);
+        check.Used += (_, used) => meter.Add(used, model);
+        return check;
+    }
+
+    /// <summary>A budget question appeared: stop acting, close the microphone and the session, and wait for your answer.</summary>
+    private void OnBudgetQuestion(Saraj.Core.Usage.BudgetCheck? question)
+    {
+        if (question is null)
+        {
+            Publish(null);
+            return;
+        }
+
+        StopActing("Saraj paused for your budget");
+        Interlocked.Exchange(ref claudeStop, new CancellationTokenSource()).Cancel();
+        if (voice.State == VoiceState.Listening)
+        {
+            voice.Mute();
+            mutedForBudget = true;
+        }
+
+        _ = CloseLiveAsync(null);
+        Publish(question.Message);
+    }
+
+    /// <summary>The hard cap was reached: end everything that costs money.</summary>
+    private void EndForBudget(string why)
+    {
+        StopActing("the budget is used up");
+        Interlocked.Exchange(ref claudeStop, new CancellationTokenSource()).Cancel();
+        _ = CloseLiveAsync(null);
+        meter.SessionEnded();
+        Publish(why, problem: true);
     }
 
     /// <summary>Your last few lines, spoken or typed, for the second check.</summary>
@@ -821,6 +909,7 @@ internal sealed class ConversationController : IAsyncDisposable
 
     private void OnTurnComplete(object? sender, EventArgs e)
     {
+        meter.LiveTurnEnded();
         lock (transcript)
         {
             transcript.EndTurn();
@@ -848,6 +937,7 @@ internal sealed class ConversationController : IAsyncDisposable
     {
         lastUsage = usage;
         usageReports++;
+        meter.LiveReport(usage);
     }
 
     private void OnLiveStateChanged(object? sender, LiveSessionState state)
@@ -884,6 +974,7 @@ internal sealed class ConversationController : IAsyncDisposable
         ClearPreRoll();
         voice.InterruptPlayback();
         _ = streamer.StopAsync();
+        meter.SessionEnded();
         if (lastUsage is { } usage)
         {
             Log.Info($"Live usage ({usageReports} reports, last): prompt {usage.PromptTokens}, response {usage.ResponseTokens}, total {usage.TotalTokens} tokens; " +
@@ -975,7 +1066,7 @@ internal sealed class ConversationController : IAsyncDisposable
 
         UpdateBadge();
         Updated?.Invoke(this, new ConversationView(
-            status ?? "", you, saraj, problem, needsSettings, actions.Reviews.Pending, actions.Arbiter.Paused, actions.Arbiter.InTask(clock.Elapsed)));
+            status ?? "", you, saraj, problem, needsSettings, actions.Reviews.Pending, actions.Arbiter.Paused, actions.Arbiter.InTask(clock.Elapsed), meter.Watcher.Pending));
     }
 
     private static string? ReadKey(SecretKind kind)

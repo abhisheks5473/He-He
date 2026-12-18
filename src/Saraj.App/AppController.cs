@@ -19,6 +19,7 @@ using Saraj.Core.Logging;
 using Saraj.Core.Memory;
 using Saraj.Core.Overlay;
 using Saraj.Core.Settings;
+using Saraj.Core.Usage;
 using Saraj.Platform.Audio;
 using Saraj.Platform.Hotkeys;
 using Saraj.Platform.Input;
@@ -47,6 +48,9 @@ internal sealed class AppController : IDisposable
     private CapturePreviewWindow? previewWindow;
     private readonly MemoryBook memory;
     private TextChatWindow? textChat;
+    private readonly UsageCoordinator usage;
+    private readonly Saraj.Platform.Power.BatterySaver batterySaver = new();
+    private bool batteryNoticeShown;
 
     public AppController(SettingsStore store, SettingsLoadResult loadResult)
     {
@@ -59,14 +63,26 @@ internal sealed class AppController : IDisposable
         memory = MemoryFile.Load(AppPaths.MemoryFile);
         memory.Changed += (_, _) => SaveMemory();
         overlay = new OverlayHost(overlayBoard, Application.Current.Dispatcher);
-        conversation = new ConversationController(() => settings, voice, session, () => panel?.WantsVoice ?? false, overlayBoard, memory);
+        usage = new UsageCoordinator(() => settings, AppPaths.UsageFile);
+        usage.Notice += (_, notice) => Application.Current.Dispatcher.BeginInvoke(() => NoticeWindow.Show(notice.Title, notice.Text));
+        batterySaver.Changed += (_, on) => OnBatterySaverChanged(on);
+        usage.MeterChanged += (_, view) =>
+        {
+            // Battery saver may already be on when a session starts: say so once.
+            if (view is not null && !batteryNoticeShown && batterySaver.IsOn && settings.Usage.SaveBattery)
+            {
+                OnBatterySaverChanged(true);
+            }
+        };
+        conversation = new ConversationController(() => settings, voice, session, () => panel?.WantsVoice ?? false, overlayBoard, memory, usage,
+            () => batterySaver.IsOn && settings.Usage.SaveBattery);
         conversation.BadgeChanged += (_, state) => overlay.SetActivity(state);
         conversation.TextChatRequested += (_, topic) => Application.Current.Dispatcher.BeginInvoke(() => ShowTextChat(topic));
         if (DevFlags.PreviewOverlay)
         {
             DrawSampleOverlay();
         }
-        panel = new PanelWindow(settings, SaveSettings, voice, conversation, ShowSettings)
+        panel = new PanelWindow(settings, SaveSettings, voice, conversation, ShowSettings, usage)
         {
             Icon = IconFactory.CreateImageSource(32),
         };
@@ -167,7 +183,7 @@ internal sealed class AppController : IDisposable
     {
         if (textChat is null || !textChat.IsLoaded)
         {
-            textChat = new TextChatWindow(() => settings, memory);
+            textChat = new TextChatWindow(() => settings, memory, usage);
             textChat.Closed += (_, _) => textChat = null;
             textChat.Show();
         }
@@ -187,6 +203,39 @@ internal sealed class AppController : IDisposable
         {
             Log.Error("Saraj's memory couldn't be saved.", ex);
         }
+    }
+
+    /// <summary>The usage meter, spending history and budget rules.</summary>
+    public UsageCoordinator Usage => usage;
+
+    public UsageSettings UsageSettings => settings.Usage;
+
+    /// <summary>True while Windows battery saver is on.</summary>
+    public bool BatterySaverOn => batterySaver.IsOn;
+
+    public void UpdateUsageSettings(UsageSettings updated)
+    {
+        ArgumentNullException.ThrowIfNull(updated);
+        settings.Usage = updated.Normalize();
+        SaveSettings();
+        Log.Info($"Usage settings saved: daily budget {Budget(settings.Usage.DailyBudget)}, weekly {Budget(settings.Usage.WeeklyBudget)}, hard cap {(settings.Usage.HardCap ? "on" : "off")}, " +
+            $"reminders {(settings.Usage.ReminderMinutes == 0 ? "off" : $"every {settings.Usage.ReminderMinutes} min")}, save battery {(settings.Usage.SaveBattery ? "on" : "off")}.");
+
+        static string Budget(decimal? dollars) => dollars is { } d ? Money.Format(d) : "none";
+    }
+
+    private void OnBatterySaverChanged(bool on)
+    {
+        batteryNoticeShown = on;
+        if (!settings.Usage.SaveBattery)
+        {
+            return;
+        }
+
+        var text = on
+            ? $"Battery saver is on, so Saraj sends at most one screen frame every {1 / ConversationController.BatteryFramesPerSecond:0} seconds. It goes back to normal when battery saver is off."
+            : "Battery saver is off: Saraj sends screen frames at your usual rate again.";
+        Application.Current.Dispatcher.BeginInvoke(() => NoticeWindow.Show("Battery", text));
     }
 
     public ActionSettings ActionSettings => settings.Actions;
@@ -321,6 +370,8 @@ internal sealed class AppController : IDisposable
         previewWindow?.Close();
         // Close the session off the UI thread so its awaits can't wait on this one.
         Task.Run(async () => await conversation.DisposeAsync()).Wait(TimeSpan.FromSeconds(3));
+        usage.Dispose();
+        batterySaver.Dispose();
         voice.Stop();
         session.Dispose();
         panel.CloseForShutdown();

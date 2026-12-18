@@ -501,15 +501,16 @@ public sealed class GeminiLiveSession : ILiveSession
             ToolCallsCancelled?.Invoke(this, message.CancelledToolCalls);
         }
 
+        // Usage first: the message that ends a turn carries that turn's final token count.
+        if (message.Usage is { } usage)
+        {
+            Usage?.Invoke(this, usage);
+        }
+
         if (message.TurnComplete)
         {
             turnInProgress = false;
             TurnComplete?.Invoke(this, EventArgs.Empty);
-        }
-
-        if (message.Usage is { } usage)
-        {
-            Usage?.Invoke(this, usage);
         }
 
         if (message.Unknown.Count > 0)

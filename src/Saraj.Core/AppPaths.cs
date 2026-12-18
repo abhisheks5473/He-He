@@ -23,6 +23,12 @@ public static class AppPaths
     /// <summary>What Saraj remembers, encrypted for your Windows account.</summary>
     public static string MemoryFile => Path.Combine(LocalDirectory, "memory.dat");
 
+    /// <summary>Daily spending sums and budget answers (no content).</summary>
+    public static string UsageFile => Path.Combine(LocalDirectory, "usage.json");
+
+    /// <summary>Saraj.Bench results, one line per run.</summary>
+    public static string BenchResultsFile => Path.Combine(LocalDirectory, "bench-results.txt");
+
     private static string? Override
     {
         get

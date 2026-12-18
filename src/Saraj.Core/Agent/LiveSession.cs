@@ -54,13 +54,19 @@ public enum ToolResultTiming
 /// <summary>The answer to a <see cref="ToolCall"/>. <see cref="Result"/> is serialized as a JSON object.</summary>
 public sealed record ToolResult(string Id, string Name, IReadOnlyDictionary<string, object?> Result, ToolResultTiming Timing = ToolResultTiming.Default);
 
-/// <summary>Token counts reported by the provider. Per-modality counts are keyed by names such as "AUDIO" or "IMAGE".</summary>
+/// <summary>
+/// Token counts reported by the provider for one turn (the last report of a turn is that turn's total). Per-modality
+/// counts are keyed by names such as "AUDIO" or "IMAGE". Thinking and tool-use prompt tokens are billed on top.
+/// </summary>
 public sealed record UsageReport(
     long PromptTokens,
     long ResponseTokens,
     long TotalTokens,
     IReadOnlyDictionary<string, long> PromptByModality,
-    IReadOnlyDictionary<string, long> ResponseByModality);
+    IReadOnlyDictionary<string, long> ResponseByModality,
+    long ThoughtsTokens = 0,
+    long ToolUsePromptTokens = 0,
+    long CachedTokens = 0);
 
 /// <summary>Why a session ended.</summary>
 public enum SessionEndReason

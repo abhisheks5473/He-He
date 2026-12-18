@@ -61,6 +61,8 @@ internal static class Diagnostics
         });
         Line("UI Automation", automation);
         Line("Input hooks", HooksCheck());
+        Line("Budgets", controller.UsageSettings.DailyBudget is null && controller.UsageSettings.WeeklyBudget is null ? "none" : $"daily {Opt(controller.UsageSettings.DailyBudget)}, weekly {Opt(controller.UsageSettings.WeeklyBudget)}, hard cap {(controller.UsageSettings.HardCap ? "on" : "off")}");
+        Line("Battery saver", controller.BatterySaverOn ? "on" : "off");
         Line("Memory", $"{controller.Memory.Entries.Count} entries, encrypted");
         Line("Logs", $"kept {controller.PrivacySettings.LogRetentionDays} days in {Anonymous(AppPaths.LogDirectory)}");
         return report.ToString().TrimEnd();
@@ -72,6 +74,8 @@ internal static class Diagnostics
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return profile.Length > 0 ? path.Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase) : path;
     }
+
+    private static string Opt(decimal? dollars) => dollars is { } d ? Saraj.Core.Usage.Money.Format(d) : "none";
 
     private static string Saved(SecretKind kind)
     {

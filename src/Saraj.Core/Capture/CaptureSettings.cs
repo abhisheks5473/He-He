@@ -36,6 +36,19 @@ public sealed class CaptureSettings
     public List<string> BlockedTitles { get; set; } = [];
 
     /// <summary>Brings every value into its allowed range, for settings edited by hand.</summary>
+    /// <summary>These settings with at most <paramref name="framesPerSecond"/> frames a second (for battery saver). The lists are shared, not copied.</summary>
+    public CaptureSettings WithAtMost(double framesPerSecond)
+    {
+        if (FramesPerSecond <= framesPerSecond)
+        {
+            return this;
+        }
+
+        var copy = (CaptureSettings)MemberwiseClone();
+        copy.FramesPerSecond = framesPerSecond;
+        return copy;
+    }
+
     public CaptureSettings Normalize()
     {
         FramesPerSecond = double.IsFinite(FramesPerSecond)

@@ -21,6 +21,7 @@
             <Hyperlink Click="OnJump" Tag="ShortcutHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Shortcut</Hyperlink> ·
             <Hyperlink Click="OnJump" Tag="ScreenHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Screen</Hyperlink> ·
             <Hyperlink Click="OnJump" Tag="VoiceHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Voice</Hyperlink> ·
+            <Hyperlink Click="OnJump" Tag="UsageHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Usage</Hyperlink> ·
             <Hyperlink Click="OnJump" Tag="PrivacyHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Privacy and logs</Hyperlink> ·
             <Hyperlink Click="OnJump" Tag="DiagnosticsHeading" Foreground="{StaticResource Saraj.SaffronBrush}">Diagnostics</Hyperlink>
         </TextBlock>
@@ -284,6 +285,89 @@
             </DockPanel>
         </Border>
         <TextBlock x:Name="VoiceNote" Margin="0,8,0,0" Style="{StaticResource Saraj.Body}" />
+
+        <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
+
+        <TextBlock x:Name="UsageHeading" Text="Usage and budgets" Style="{StaticResource Saraj.Heading}" />
+        <TextBlock x:Name="UsageSummary" Margin="0,4,0,6" Style="{StaticResource Saraj.Body}" FontWeight="SemiBold"
+                   AutomationProperties.Name="Spending so far" />
+        <TextBlock Margin="0,0,0,8" Style="{StaticResource Saraj.Body}"
+                   Text="Saraj is free; you pay your AI provider for what you use. Saraj works the cost out from the token counts the provider reports and the prices below, so it's an estimate: the provider's bill is what counts. Budgets are checked before each session and about once a minute during one." />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="140" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Text="Daily budget ($)" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <TextBox x:Name="DailyBudgetBox" Grid.Column="1" Margin="0,2" Style="{StaticResource Saraj.Field}" AutomationProperties.Name="Daily budget in dollars" />
+            <TextBlock Grid.Column="2" Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource Saraj.Body}" Text="Empty for none. Days start at midnight." />
+            <TextBlock Grid.Row="1" Text="Weekly budget ($)" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <TextBox x:Name="WeeklyBudgetBox" Grid.Row="1" Grid.Column="1" Margin="0,2" Style="{StaticResource Saraj.Field}" AutomationProperties.Name="Weekly budget in dollars" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource Saraj.Body}" Text="Empty for none. Weeks start on Monday." />
+            <TextBlock Grid.Row="2" Text="Reminders" Style="{StaticResource Saraj.Label}" Margin="0,0,12,0" />
+            <ComboBox x:Name="ReminderPicker" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,0,2" AutomationProperties.Name="Reminders during long sessions" />
+        </Grid>
+        <CheckBox x:Name="HardCapBox" Style="{StaticResource Saraj.Check}" Margin="0,10,0,0" AutomationProperties.Name="Hard cap">
+            <TextBlock TextWrapping="Wrap" Text="Hard cap: at 100%, end the session and start no more until the budget period ends, instead of asking whether to go over" />
+        </CheckBox>
+        <CheckBox x:Name="SaveBatteryBox" Style="{StaticResource Saraj.Check}" Margin="0,8,0,0" AutomationProperties.Name="Save battery">
+            <TextBlock TextWrapping="Wrap" Text="Save battery: while Windows battery saver is on, send at most one screen frame every 2 seconds" />
+        </CheckBox>
+        <Button Margin="0,10,0,0" HorizontalAlignment="Left" Style="{StaticResource Saraj.PrimaryButton}" Content="Save usage settings" Click="OnSaveUsage" />
+        <TextBlock x:Name="UsageNote" Margin="0,8,0,0" Style="{StaticResource Saraj.Body}" />
+
+        <TextBlock Text="Prices (US dollars per million tokens)" Style="{StaticResource Saraj.Label}" FontWeight="SemiBold" Margin="0,14,0,2" />
+        <TextBlock Margin="0,0,0,6" Style="{StaticResource Saraj.Body}"
+                   Text="Checked on 18 December 2026 against the providers' pricing pages. If your provider changes its prices, correct them here." />
+        <ComboBox x:Name="PriceModelPicker" Margin="0,2,0,6" SelectionChanged="OnPriceModelChanged" AutomationProperties.Name="Model to price" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Text="Text in" Style="{StaticResource Saraj.Label}" Margin="0,0,10,0" />
+            <TextBox x:Name="PriceTextIn" Grid.Column="1" Margin="0,2,16,2" Style="{StaticResource Saraj.Field}" AutomationProperties.Name="Text input price" />
+            <TextBlock Grid.Column="2" Text="Text out" Style="{StaticResource Saraj.Label}" Margin="0,0,10,0" />
+            <TextBox x:Name="PriceTextOut" Grid.Column="3" Margin="0,2" Style="{StaticResource Saraj.Field}" AutomationProperties.Name="Text output price" />
+            <TextBlock Grid.Row="1" Text="Audio in" Style="{StaticResource Saraj.Label}" Margin="0,0,10,0" />
+            <TextBox x:Name="PriceAudioIn" Grid.Row="1" Grid.Column="1" Margin="0,2,16,2" Style="{StaticResource Saraj.Field}" AutomationProperties.Name="Audio input price" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Text="Audio out" Style="{StaticResource Saraj.Label}" Margin="0,0,10,0" />
+            <TextBox x:Name="PriceAudioOut" Grid.Row="1" Grid.Column="3" Margin="0,2" Style="{StaticResource Saraj.Field}" AutomationProperties.Name="Audio output price" />
+            <TextBlock Grid.Row="2" Text="Screen in" Style="{StaticResource Saraj.Label}" Margin="0,0,10,0" />
+            <TextBox x:Name="PriceImageIn" Grid.Row="2" Grid.Column="1" Margin="0,2,16,2" Style="{StaticResource Saraj.Field}" AutomationProperties.Name="Screen image input price" />
+            <TextBlock Grid.Row="2" Grid.Column="2" Text="Cache read" Style="{StaticResource Saraj.Label}" Margin="0,0,10,0" />
+            <TextBox x:Name="PriceCacheRead" Grid.Row="2" Grid.Column="3" Margin="0,2" Style="{StaticResource Saraj.Field}" AutomationProperties.Name="Cache read price" />
+            <TextBlock Grid.Row="3" Text="Cache write" Style="{StaticResource Saraj.Label}" Margin="0,0,10,0" />
+            <TextBox x:Name="PriceCacheWrite" Grid.Row="3" Grid.Column="1" Margin="0,2,16,2" Style="{StaticResource Saraj.Field}" AutomationProperties.Name="Cache write price" />
+        </Grid>
+        <TextBlock x:Name="PriceTierNote" Margin="0,4,0,0" Style="{StaticResource Saraj.Body}" />
+        <WrapPanel Margin="0,10,0,0">
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="Save prices" Click="OnSavePrices" />
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="Reset all prices" Margin="8,0,0,0" Click="OnResetPrices" />
+            <Button Style="{StaticResource Saraj.PrimaryButton}" Content="Clear usage history…" Margin="8,0,0,0" Click="OnClearUsage" />
+        </WrapPanel>
+        <TextBlock x:Name="PriceNote" Margin="0,8,0,0" Style="{StaticResource Saraj.Body}" />
+        <TextBlock Margin="0,8,0,0" Style="{StaticResource Saraj.Body}" TextWrapping="Wrap">
+            <Run Text="Prices and credits are on your provider's site:" />
+            <Hyperlink Click="OnOpenLink" Tag="https://ai.google.dev/gemini-api/docs/pricing" Foreground="{StaticResource Saraj.SaffronBrush}">Gemini prices</Hyperlink> ·
+            <Hyperlink Click="OnOpenLink" Tag="https://aistudio.google.com" Foreground="{StaticResource Saraj.SaffronBrush}">Google AI Studio</Hyperlink> ·
+            <Hyperlink Click="OnOpenLink" Tag="https://platform.claude.com/docs/en/about-claude/pricing" Foreground="{StaticResource Saraj.SaffronBrush}">Claude prices</Hyperlink> ·
+            <Hyperlink Click="OnOpenLink" Tag="https://platform.claude.com" Foreground="{StaticResource Saraj.SaffronBrush}">Claude Console</Hyperlink>
+        </TextBlock>
 
         <Border Height="1" Margin="0,20" Background="{StaticResource Saraj.LineBrush}" />
 

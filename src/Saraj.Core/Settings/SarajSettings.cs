@@ -49,6 +49,9 @@ public sealed class SarajSettings
     /// <summary>How long logs are kept.</summary>
     public PrivacySettings Privacy { get; set; } = new();
 
+    /// <summary>Budgets, reminders, battery saving and the price table.</summary>
+    public Saraj.Core.Usage.UsageSettings Usage { get; set; } = new();
+
     /// <summary>Fills in missing sections and brings hand-edited values into range.</summary>
     public SarajSettings Normalize()
     {
@@ -57,6 +60,7 @@ public sealed class SarajSettings
         Provider = (Provider ?? new ProviderSettings()).Normalize();
         Actions = (Actions ?? new ActionSettings()).Normalize();
         Privacy = (Privacy ?? new PrivacySettings()).Normalize();
+        Usage = (Usage ?? new Saraj.Core.Usage.UsageSettings()).Normalize();
         return this;
     }
 }

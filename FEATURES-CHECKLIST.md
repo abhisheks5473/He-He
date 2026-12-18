@@ -1,6 +1,6 @@
 # Saraj feature checklist
 
-*Last updated: 2026-12-18, after milestone 8 (settings and memory).*
+*Last updated: 2026-12-18, after milestone 9 (usage meter).*
 
 One box per feature. IDs match [PLAN.md](PLAN.md) section 3, where each feature's Windows implementation is described. Each line ends with its milestone (M) and the expected outcome:
 
@@ -84,6 +84,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 - [ ] I8 Setup demo with pause, step and replay on the arrow keys; never uses screen or mic · M8 · Full
   - *M8: "How Saraj works" opens on first run and from the tray: nine scripted steps on a pretend desktop drawn in the window (panel, badge, pointing, a click, a review card, taking over, teach mode). ← → step, Space pauses, R replays, Esc closes. It never captures the screen or opens the microphone. Checked on screen; waiting on manual test 8.12.*
 - [ ] I9 Reminders during long sessions · M9 · Full
+  - *M9: every 30 minutes of one session by default (15, 30, 60 or off in Settings → Usage), a notice says how long Saraj has been running and what the session has cost so far. It closes after 20 seconds. Waiting on manual test 9.6.*
 - [ ] I10 Tray right-click menu: Send Feedback, Settings, Quit · M1 · Adapted
   - *M1: built. Waiting on the tray menu check in MANUAL-TESTS 1.12–1.13, which needs a real right-click.*
 
@@ -104,9 +105,12 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 
 ## Speed and performance (our own measurements)
 - [ ] P1 Live mode compared with Saraj's turn-based mode on the same PC · M9–10 · Full
+  - *M9: Saraj.Bench labels each run with who clicked (you, Gemini Live Default or Fastest, or Claude), so the modes can be compared on this PC. The numbers need your key: manual test 9.9, then the README table in M10.*
 - [ ] P2 Timed suite of about 10 Windows tasks · M10 · Adapted
 - [ ] P3 Moving-target clicks per minute (Saraj.Bench) · M9 · Full
+  - *M9: `tools/Saraj.Bench`: one orange circle drifts and bounces, and each hit moves it. A run lasts 60 seconds, reports hits a minute, misses and reaction times, and adds a line to `%LOCALAPPDATA%\Saraj\bench-results.txt`. Targets are plain shapes, not controls, so they can only be found by looking. Scoring is unit-tested; checked on screen.*
 - [ ] P4 60-second grid test: hits, median and 90th percentile ms (Saraj.Bench) · M9 · Full
+  - *M9: one target at a time in a random cell of a 6 × 4 grid, after a random 0.4–1.2 s wait; time from appearing to the click; hits, misses, median, 90th percentile and best. Unit-tested; checked on screen.*
 - [ ] P5 Waits for apps to settle; respects apps that limit input speed · M5 · Full
   - *M5: every action ends with a short settle pause set by the speed setting; `wait` can wait until the screen stops changing (no new frame from Windows for 300 ms, pointer ignored, up to 30 s), and opening an app waits for it the same way. Typing is paced key by key. Per-app pacing beyond the speed setting isn't built.*
 - [ ] P6 Stage timers (capture, send, speech end, tool call, input) on a diagnostics page · M4–5 · Full
@@ -199,14 +203,22 @@ A box is ticked only when the feature works and its tests pass. When a feature e
 ## Usage, limits and cost
 - [ ] U1 Saraj is free; you pay the provider directly · — · Adapted
 - [ ] U2 Session timer runs while connected (listening, typing or acting) · M9 · Full
+  - *M9: the panel shows the session's time, cost so far and cost a minute while one runs. A live session is timed from connecting to closing; with Claude, from the first question until the panel closes or 3 quiet minutes. Checked on screen.*
 - [ ] U3 Daily and weekly dollar budgets with an hours-left estimate · M9 · Adapted
+  - *M9: Settings → Usage: daily and weekly budgets in dollars (days from midnight, weeks from Monday), with hours left at the last 7 days' cost a minute. Spending is kept per day in `usage.json` (sums only). Unit-tested; checked on screen.*
 - [ ] U4 Usage checked on connect and about once a minute · M9 · Full
+  - *M9: budgets are checked before a live session connects, before each Claude question and text-chat message, and once a minute during a session. Unit-tested; checked on screen.*
 - [ ] U5 Notices at 10–40%, and at 60–90% after resuming; each closes after 20 seconds · M9 · Full
+  - *M9: a notice in the bottom-right corner (it takes no focus, closes after 20 s, or click X) at 10, 20, 30 and 40%, and at 60, 70, 80 and 90% after you chose to go on at 50%. Each shows once per period. Simulated in unit tests; checked on screen.*
 - [ ] U6 First time at 50% or more: pause work and listening and ask; once per period; no automatic restart · M9 · Full
+  - *M9: Saraj stops any task, closes the microphone and the session, and shows a card: Keep going or Stop for now. Nothing starts while it waits, even if the period ends meanwhile, and Saraj never restarts by itself. Asked once per period whatever you answer. Simulated in unit tests; checked on screen.*
 - [ ] U7 At 100%: ask before going over budget; optional hard cap · M9 · Adapted
+  - *M9: at 100% Saraj pauses and asks before spending more; if you say no, it asks again before the next session. With the hard cap on it ends the session instead, and no session or text chat starts until the period ends. Unit-tested; checked on screen.*
 - [ ] U8 Buying credits · — · N/A (link to provider billing)
+  - *M9: Settings → Usage links to the providers' price pages and consoles, where credits are bought.*
 - [ ] U9 Cost from the provider's token counts, shown per minute and per session; editable price table · M9 · Adapted
   - *M4: token counts from the provider (by kind: text, audio, image) are kept for each session and logged when it ends. Cost and the meter come in M9.*
+  - *M9: cost per live turn from Gemini's token counts by kind (text, audio, image), including thinking and tool-use tokens; per Claude request from input, output and cache tokens, with Haiku 5.5's higher price for prompts over 100,000 tokens. Gemini sends running counts during a turn; Saraj counts the last one of each turn (sent with the turn's end). A Google reply on their forum describes this, but their documentation doesn't state it, so it's unconfirmed until checked against a real bill (manual test 9.8). Gemini's cached tokens are charged at the full input price. Prices are editable per model in Settings → Usage. Unit-tested.*
 
 ## Reference limitations
 - [ ] L1 Zoom: Ctrl+wheel now; real two-finger pinch as a stretch goal · M5 / stretch · Partial
@@ -215,6 +227,7 @@ A box is ticked only when the feature works and its tests pass. When a feature e
   - *M2: built (screen lock, disconnect and sign-out pause capture; unlock resumes it). Waiting on MANUAL-TESTS 2.14, which needs locking Windows.*
   - *M4: locking also ends the live session. Waiting on manual test 4.12.*
 - [ ] L5 Lower frame rate on battery saver, with a notice · M9 · Full
+  - *M9: while Windows battery saver is on, Saraj sends at most one frame every 2 seconds and says so in a notice, also when a session starts with battery saver already on. It can be turned off in Settings → Usage. Waiting on manual test 9.7.*
 
 ## Demo tasks (manual end-to-end tests in docs/MANUAL-TESTS.md)
 - [ ] D1 Move a meeting by voice

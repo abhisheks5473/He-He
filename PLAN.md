@@ -308,6 +308,8 @@ The reference's figures will not be reused. These become **our own measurements*
 | U8 | Buy credits in settings | Link to the provider's billing page | N/A | — |
 | U9 | Charged per second at different rates per speed tier | Cost from the provider's token counts, shown per minute and per session | Adapted | 9 |
 
+*M9, as built:* cost comes from the provider's token counts and an editable price table (defaults checked on 2026-12-18). For Gemini Live, Saraj counts the last usage report of each turn, which is sent with the turn's end; a Google reply on their forum describes this, but it isn't documented, so manual test 9.8 compares it with a real bill. Spending is kept per day in `usage.json` (sums only, 120 days). Budget rules run in `BudgetWatcher`, a state machine simulated in unit tests: notices at 10–40% and 60–90%, the 50% pause once per period, asking at 100% or the hard cap. A pause stops the task, closes the microphone and the session, and blocks new ones until you answer. Notices are small no-focus windows that close after 20 seconds. Battery saver lowers frames to one every 2 seconds. Saraj.Bench lives in `tools/Saraj.Bench`; its targets are shapes, not controls, so UI Automation can't find them.
+
 ### 3.13 The reference's known limitations
 
 | # | Limitation | Saraj on Windows | M |

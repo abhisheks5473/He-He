@@ -163,6 +163,16 @@ public sealed class GeminiLiveSessionTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_turns_final_usage_comes_before_its_end_so_it_counts_for_that_turn()
+    {
+        var connection = await StartAsync();
+        connection.SendGolden("server/turn-complete-with-usage.json");
+
+        await Wait.UntilAsync(() => events.Contains("turn-complete"));
+        Assert.Equal(["state:Connecting", "state:Live", "usage:1000", "turn-complete"], events);
+    }
+
+    [Fact]
     public async Task Tool_results_are_sent_back_with_the_call_id()
     {
         var connection = await StartAsync();

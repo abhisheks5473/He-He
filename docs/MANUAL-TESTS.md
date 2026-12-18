@@ -210,6 +210,23 @@ Most of these need your key. 8.7, 8.8 and 8.12 don't.
 | 8.12 | Tray → **How Saraj works**. Use ← → , Space and R. | The demo steps, pauses and replays; nothing on your real screen changes and the microphone indicator stays off. |
 | 8.13 | Settings → Diagnostics → **Run checks**, then **Copy report** and paste it into Notepad. | A report of capture, microphone, shortcut, keys (saved or not, never the key), UI Automation and input hooks, with no account name in paths. |
 
+## Milestone 9: usage meter
+
+These need your key, except 9.10 and the "You" runs in 9.9. A small budget, such as $0.20 a day, reaches each step in a few minutes.
+
+| # | Steps | Expected |
+|---|---|---|
+| 9.1 | Settings → Usage: daily budget **0.20**, save. Start a voice session and talk about your screen. | The panel shows the session's time, cost and cost a minute. Notices appear at 10, 20, 30 and 40% in the bottom-right corner, each closing by itself after 20 seconds. |
+| 9.2 | Keep going until 50%. | Saraj stops any task, the microphone turns off, and a Budget card asks whether to keep going. Nothing is sent while it waits. **Keep going**: the microphone comes back; speak to start again. Notices then come at 60–90%. |
+| 9.3 | Keep going to 100%. Answer **Stop for now**, then try again. | It asks again before the next session. Answer **Keep going**: no more questions today. |
+| 9.4 | Turn on **Hard cap**, save, and use Saraj past the budget (lower the budget below today's spending if needed). | At 100% the session ends with a message. New questions and the text chat are refused until tomorrow, or until you raise the budget. |
+| 9.5 | With a weekly budget too, check Settings → Usage. | Today and This week show spending, percentages and hours left at the recent rate. |
+| 9.6 | Reminders: **Every 15 minutes**. Keep a session open for 15 minutes. | A "Still running" notice gives the time and the session's cost so far. |
+| 9.7 | Start a session, then turn on Windows battery saver (Settings → System → Power & battery → Energy saver). Open **Preview what Saraj sees**. | A Battery notice appears, and frames come at most one every 2 seconds. Turning battery saver off brings the usual rate back, with a notice. |
+| 9.8 | After a day of use, compare Settings → Usage "Today" with your provider's usage page (Google AI Studio or the Claude Console). | Close to the provider's figure. If Saraj's is several times higher on Gemini, its usage reports are running totals rather than per turn: please report it, with both figures. |
+| 9.9 | Run Saraj.Bench (`tools/Saraj.Bench`). Do a grid test and a moving test as **You**. Then pick a "Saraj, …" label, start a test, and ask Saraj: "Click the orange circle each time it appears, until it stops appearing." Repeat for Gemini Default, Gemini Fastest and Claude. | Each run adds a line to `%LOCALAPPDATA%\Saraj\bench-results.txt` with hits, misses, median, 90th percentile and best. These lines go in the README's latency table. |
+| 9.10 | Settings → Usage → Prices: pick a model, change a price, save; then **Reset all prices**. | The change is kept after restarting Saraj; reset brings back the checked prices. |
+
 ## Results
 
 | Date | Milestone | Windows build | Scaling / monitors | Passed | Failed (numbers and notes) | Tester |

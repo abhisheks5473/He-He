@@ -44,6 +44,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Saraj badge: a saffron hexagon with a pointer. Also the drag handle. -->
@@ -124,9 +125,21 @@
             <TextBlock x:Name="Status"
                        Grid.Row="1"
                        Grid.Column="1"
-                       Grid.ColumnSpan="4"
                        Margin="3,8,0,2"
                        Style="{StaticResource Saraj.Body}"
+                       Visibility="Collapsed" />
+
+            <!-- While a session runs: its time, cost so far and cost per minute. -->
+            <TextBlock x:Name="MeterText"
+                       Grid.Row="1"
+                       Grid.Column="2"
+                       Grid.ColumnSpan="3"
+                       Margin="10,8,4,2"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Top"
+                       Style="{StaticResource Saraj.Body}"
+                       ToolTip="Session time, cost so far and cost per minute, worked out from the provider's token counts. Your provider's bill is what counts."
+                       AutomationProperties.Name="Session time and cost"
                        Visibility="Collapsed" />
 
             <!-- The last thing you said and Saraj's reply. The floating answer overlay comes in milestone 7. -->
@@ -206,6 +219,45 @@
                                 AutomationProperties.Name="Cancel" />
                     </StackPanel>
                     <TextBlock x:Name="ReviewHint" Margin="0,8,0,0" Style="{StaticResource Saraj.Body}" Text="You can also say yes or no." />
+                </StackPanel>
+            </Border>
+
+            <!-- Budget pause: nothing is sent, and the microphone is closed, until you answer. -->
+            <Border x:Name="BudgetCard"
+                    Grid.Row="5"
+                    Grid.Column="0"
+                    Grid.ColumnSpan="5"
+                    Margin="0,10,0,0"
+                    Padding="12,10"
+                    CornerRadius="8"
+                    Background="{StaticResource Saraj.RaisedBrush}"
+                    BorderBrush="{StaticResource Saraj.MintBrush}"
+                    BorderThickness="1"
+                    Visibility="Collapsed"
+                    AutomationProperties.Name="Saraj paused for your budget">
+                <StackPanel>
+                    <TextBlock Text="Budget" Style="{StaticResource Saraj.Body}" />
+                    <TextBlock x:Name="BudgetText"
+                               Margin="0,2,0,0"
+                               TextWrapping="Wrap"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource Saraj.TextBrush}"
+                               AutomationProperties.LiveSetting="Assertive" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button x:Name="KeepGoingButton"
+                                Style="{StaticResource Saraj.PrimaryButton}"
+                                Content="Keep going"
+                                Click="OnKeepGoingClick"
+                                AutomationProperties.Name="Keep going" />
+                        <Button Style="{StaticResource Saraj.PrimaryButton}"
+                                Content="Stop for now"
+                                Margin="8,0,0,0"
+                                Click="OnStopForNowClick"
+                                AutomationProperties.Name="Stop for now" />
+                    </StackPanel>
+                    <TextBlock Margin="0,8,0,0" Style="{StaticResource Saraj.Body}" TextWrapping="Wrap"
+                               Text="Budgets and the hard cap are in Settings → Usage. Saraj won't start again by itself." />
                 </StackPanel>
             </Border>
         </Grid>

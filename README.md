@@ -2,7 +2,7 @@
 
 Saraj is a Windows 11 desktop agent you talk or type to. It watches your screen live and works your apps for you while you watch: clicking, typing, scrolling and switching windows. You can stop it at any moment.
 
-**Status: milestone 8 of 10 (settings and memory).** Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen, by voice or typing over a live Gemini session or by typing to Claude turn by turn, and, once you switch it on, acts in your apps: clicking, typing, opening apps and using their controls. Your mouse and keyboard always win, Stop or Esc twice ends a task, and Saraj asks before sending, posting, buying, paying or deleting. It points, draws notes, panels and diagrams on your screen, and has a teach mode where you do the clicking. It remembers what you ask it to, follows your own standing instructions, and can open a text chat or hand coding tasks to your coding agent. Apps you choose are painted over before any frame leaves your PC. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
+**Status: milestone 9 of 10 (usage meter).** Saraj runs in the tray and opens its panel with a hotkey. With your own API key it talks with you about what's on your screen, by voice or typing over a live Gemini session or by typing to Claude turn by turn, and, once you switch it on, acts in your apps: clicking, typing, opening apps and using their controls. Your mouse and keyboard always win, Stop or Esc twice ends a task, and Saraj asks before sending, posting, buying, paying or deleting. It points, draws notes, panels and diagrams on your screen, and has a teach mode where you do the clicking. It remembers what you ask it to, follows your own standing instructions, and can open a text chat or hand coding tasks to your coding agent. It shows what each session costs and keeps to the daily and weekly budgets you set. Apps you choose are painted over before any frame leaves your PC. See [PLAN.md](PLAN.md) for the plan and [FEATURES-CHECKLIST.md](FEATURES-CHECKLIST.md) for what works so far.
 
 ## Requirements
 
@@ -52,6 +52,15 @@ Saraj logs how long each reply takes to start, from the end of your words (or fr
 | Gemini Live, typed | not yet measured | | | |
 | Claude, typed | not yet measured | | | |
 
+Click latency comes from **Saraj.Bench** (`tools/Saraj.Bench`): a 60-second grid test (one target at a time; time from appearing to the click) and a moving-target test (hits a minute). Each run adds a line to `%LOCALAPPDATA%\Saraj\bench-results.txt`, labelled with who clicked. Run it yourself as a baseline, then with Saraj on each provider (manual test 9.9).
+
+| Who clicked | Measured on | Grid: median | 90th percentile | Moving: hits a minute |
+|---|---|---|---|---|
+| You | not yet measured | | | |
+| Saraj, Gemini Live, Default | not yet measured | | | |
+| Saraj, Gemini Live, Fastest | not yet measured | | | |
+| Saraj, Claude | not yet measured | | | |
+
 ## Letting Saraj act
 
 Turn on **Settings → Actions → Let Saraj act on this PC** and save. Saraj can then do what you ask in your apps while you watch: click, double-click, drag, scroll, type, paste, press shortcuts, open apps from the Start menu, search Windows, switch virtual desktops and displays, and zoom with Ctrl+wheel. Where an app supports Windows UI Automation, Saraj can also list its buttons and fields and press or fill them directly, which is more reliable than clicking by position.
@@ -88,6 +97,19 @@ Saraj can point and explain on your screen, with or without actions on. Ask "whe
 - **Replies** (Settings → Voice): spoken (the default), spoken and shown as floating text, or floating text only. With text only, the voice is muted, but the live model still produces it, so it costs the same.
 - The **activity badge**, a small hexagon on the top edge of the display you're working on, is mint while Saraj listens, pulses saffron while it thinks, and turns solid saffron while it acts, with a saffron glow around the screen. It's grey when paused.
 - Saraj's drawings, like all its windows, are hidden from screen capture: the model doesn't see them, and neither do your own screenshots.
+
+## Usage and budgets
+
+Saraj is free; you pay your AI provider for what you use, with your own key. **Settings → Usage** keeps an eye on it:
+
+- While a session runs, the panel shows its **time, cost so far and cost a minute**. The cost is worked out from the token counts the provider reports and a price table you can edit, so it's an estimate: your provider's bill is what counts. Prices were checked on 18 December 2026.
+- Set a **daily and a weekly budget** in dollars. Settings shows what you've spent today and this week, and about how many hours are left at your recent cost a minute.
+- Short **notices** at 10, 20, 30 and 40% of a budget close by themselves after 20 seconds. The first time you reach 50% in a day or week, Saraj **pauses** (it stops any task and closes the microphone) and asks whether to keep going. After that, notices come at 60–90%. At 100% it asks before spending more, or, with the **hard cap** on, ends the session and starts no more until the period ends. Saraj never restarts by itself after a pause.
+- **Reminders** every 30 minutes of one session (or 15, 60, or off) say how long it has been running and what it has cost.
+- While Windows **battery saver** is on, Saraj sends at most one screen frame every 2 seconds, and says so.
+- Credits are bought on the provider's site; Settings links to Google AI Studio and the Claude Console.
+
+One thing to confirm with real use: Gemini sends running token counts during each reply, and Saraj counts the last one of each reply. A reply from Google on its developer forum describes it this way, but its documentation doesn't say so. Compare Saraj's figure with your provider's usage page after a day (manual test 9.8).
 
 ## Making Saraj yours
 
@@ -141,6 +163,8 @@ Screen frames, microphone audio and what you type go only to the provider you ch
 | Settings | `%APPDATA%\Saraj\settings.json` |
 | Logs, including the activity log (kept 30 days by default; 7 or 90 in Settings; no typed text or transcripts) | `%LOCALAPPDATA%\Saraj\logs` |
 | Memory (encrypted for your Windows account with DPAPI) | `%LOCALAPPDATA%\Saraj\memory.dat` |
+| Spending per day and budget answers (sums only, kept 120 days) | `%LOCALAPPDATA%\Saraj\usage.json` |
+| Saraj.Bench results | `%LOCALAPPDATA%\Saraj\bench-results.txt` |
 
 Saraj's own windows are hidden from screenshots and screen recordings, so the model will never see them.
 

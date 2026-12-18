@@ -1,6 +1,7 @@
 using Anthropic;
 using Anthropic.Exceptions;
 using Anthropic.Models.Beta.Messages;
+using Saraj.Core.Agent;
 using Saraj.Core.Logging;
 using Saraj.Core.Safety;
 
@@ -32,6 +33,9 @@ public sealed class ClaudeSecondCheck : ISecondCheck
         this.model = model;
     }
 
+    /// <summary>Raised with the tokens each check used, for the usage meter.</summary>
+    public event EventHandler<TurnUsage>? Used;
+
     public async Task<SecondOpinion?> CheckAsync(ReviewRequest request, string recentWords, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -51,6 +55,7 @@ public sealed class ClaudeSecondCheck : ISecondCheck
                     OutputConfig = new BetaOutputConfig { Effort = Effort.Low },
                 },
                 limit.Token).ConfigureAwait(false);
+            Used?.Invoke(this, new TurnUsage(response.Usage.InputTokens, response.Usage.OutputTokens, response.Usage.CacheReadInputTokens ?? 0, response.Usage.CacheCreationInputTokens ?? 0));
             if (response.StopReason == "refusal")
             {
                 return null;

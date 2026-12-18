@@ -36,7 +36,7 @@ public partial class PanelWindow : Window
     private bool allowClose;
     private bool locked;
 
-    internal PanelWindow(SarajSettings settings, Action saveSettings, VoiceEngine voice, ConversationController conversation, Action openSettings)
+    internal PanelWindow(SarajSettings settings, Action saveSettings, VoiceEngine voice, ConversationController conversation, Action openSettings, UsageCoordinator usage)
     {
         this.settings = settings;
         this.saveSettings = saveSettings;
@@ -46,13 +46,19 @@ public partial class PanelWindow : Window
         InitializeComponent();
 
         conversation.Updated += (_, view) => Dispatcher.BeginInvoke(() => ShowConversation(view));
+        usage.MeterChanged += (_, meter) => Dispatcher.BeginInvoke(() => ShowMeter(meter));
         if (Saraj.Core.DevFlags.PreviewReviewCard)
         {
-            Log.Warn($"{Saraj.Core.DevFlags.PreviewReviewVariable}=1: showing a sample review card.");
-            Loaded += (_, _) => ShowConversation(new ConversationView(
-                "Waiting for your approval.", "Reply to Sam that I'll be there at six", null,
-                Review: new Saraj.Core.Safety.ReviewRequest("Click \"Send\" in outlook (\"Re: Plans for Friday\")", "This sends, posts, buys or pays.", "commit-control"),
-                Acting: true));
+            Log.Warn($"{Saraj.Core.DevFlags.PreviewReviewVariable}=1: showing a sample review card, budget question and meter.");
+            Loaded += (_, _) =>
+            {
+                ShowConversation(new ConversationView(
+                    "Waiting for your approval.", "Reply to Sam that I'll be there at six", null,
+                    Review: new Saraj.Core.Safety.ReviewRequest("Click \"Send\" in outlook (\"Re: Plans for Friday\")", "This sends, posts, buys or pays.", "commit-control"),
+                    Acting: true,
+                    Budget: new Saraj.Core.Usage.BudgetCheck(Saraj.Core.Usage.BudgetStep.AskHalf, "You've used 52% of today's budget ($2.60 of $5.00), about 2 hours left at your recent rate. Saraj has paused. Keep going?")));
+                ShowMeter(new MeterView(TimeSpan.FromSeconds(245), 0.21m, 0.05m, null));
+            };
         }
 
         voice.Level += (_, frame) => Wave.Push(frame);
@@ -224,6 +230,36 @@ public partial class PanelWindow : Window
     private void OnApproveClick(object sender, RoutedEventArgs e) => conversation.ApproveReview("with the Approve button");
 
     private void OnDeclineClick(object sender, RoutedEventArgs e) => conversation.DeclineReview("with the Cancel button");
+
+    private async void OnKeepGoingClick(object sender, RoutedEventArgs e) => await conversation.AnswerBudgetAsync(keepGoing: true);
+
+    private async void OnStopForNowClick(object sender, RoutedEventArgs e) => await conversation.AnswerBudgetAsync(keepGoing: false);
+
+    private void ShowMeter(MeterView? meter)
+    {
+        MeterText.Text = meter?.Text ?? "";
+        MeterText.Visibility = meter is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>The budget question, while one waits for your answer.</summary>
+    private void ShowBudget(ConversationView view)
+    {
+        if (view.Budget is { } question)
+        {
+            var wasHidden = BudgetCard.Visibility != Visibility.Visible;
+            BudgetText.Text = question.Message;
+            BudgetCard.Visibility = Visibility.Visible;
+            if (wasHidden && IsVisible)
+            {
+                Activate();
+                KeepGoingButton.Focus();
+            }
+        }
+        else
+        {
+            BudgetCard.Visibility = Visibility.Collapsed;
+        }
+    }
 
     /// <summary>Stop while Saraj acts, Continue after you took over, and the review card while one waits.</summary>
     private void ShowActing(ConversationView view)
@@ -415,6 +451,7 @@ public partial class PanelWindow : Window
     private void ShowConversation(ConversationView view)
     {
         ShowActing(view);
+        ShowBudget(view);
         if (view.NeedsSettings)
         {
             ShowStatus(view.Status, "Open Settings", onLink: openSettings);

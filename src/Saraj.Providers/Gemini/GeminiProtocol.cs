@@ -388,7 +388,10 @@ internal static class GeminiProtocol
         Number(usage, "responseTokenCount"),
         Number(usage, "totalTokenCount"),
         ByModality(usage, "promptTokensDetails"),
-        ByModality(usage, "responseTokensDetails"));
+        ByModality(usage, "responseTokensDetails"),
+        Number(usage, "thoughtsTokenCount"),
+        Number(usage, "toolUsePromptTokenCount"),
+        Number(usage, "cachedContentTokenCount"));
 
     private static Dictionary<string, long> ByModality(JsonElement usage, string name)
     {

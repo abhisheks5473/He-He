@@ -34,6 +34,7 @@ internal sealed partial class SettingsWindow : Window
         LoadConnectionSettings();
         LoadActionSettings();
         LoadMoreSettings();
+        LoadUsageSettings();
         Loaded += OnLoadedVoice;
         Closed += OnClosedVoice;
 
